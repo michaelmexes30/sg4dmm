@@ -7,6 +7,7 @@ from app.models.ledger import FinancialLedger, LedgerEntryType, DailyLedgerSumma
 from app.models.bonus import WeeklyBonus
 from app.models.settings import SystemSetting, ApplicationRelease
 from app.models.mini_game import MiniGameBet, MiniGameDailyStatement
+from app.models.reconciliation import CashReconciliationSnapshot, OwnerCashMovement
 
 __all__ = [
     "Base",
@@ -33,5 +34,7 @@ __all__ = [
     "SystemSetting",
     "ApplicationRelease",
     "MiniGameBet",
-    "MiniGameDailyStatement"
+    "MiniGameDailyStatement",
+    "CashReconciliationSnapshot",
+    "OwnerCashMovement"
 ]

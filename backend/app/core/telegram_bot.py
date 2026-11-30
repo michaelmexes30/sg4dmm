@@ -233,6 +233,106 @@ def notify_admin_balance_adjust_alert(
         logger.error(f"Error in notify_admin_balance_adjust_alert: {e}")
         return False
 
+
+def notify_reconciliation_summary(db: Session, snapshot) -> bool:
+    """
+    Sends a formatted Cash Reconciliation summary (KPay / WavePay Expected vs Actual vs Variance
+    + Solvency & Admin Adjust / Pending warnings) to the Telegram Finance Group.
+    """
+    try:
+        from app.models.settings import SystemSetting
+        setting = db.query(SystemSetting).first()
+        group_id = (setting.telegram_finance_group_id if setting else None) or _get_fallback_group_id()
+        if not group_id:
+            logger.warning("notify_reconciliation_summary: No telegram_finance_group_id configured.")
+            return False
+
+        status = str(getattr(snapshot, "status", "BALANCED") or "BALANCED").upper()
+        period_type = str(getattr(snapshot, "period_type", "DAILY") or "DAILY").upper()
+
+        status_badge_map = {
+            "BALANCED": "🟢 <b>စာရင်းကိုက် (BALANCED)</b>",
+            "SURPLUS": "🟡 <b>ငွေပိုနေ (SURPLUS)</b>",
+            "SHORTAGE": "🔴 <b>ငွေလိုနေ (SHORTAGE!)</b>",
+            "OPENING": "🏁 <b>အဖွင့်လက်ကျန် စတင်သတ်မှတ် (OPENING BASELINE)</b>",
+        }
+        status_badge = status_badge_map.get(status, f"📊 <b>{html.escape(status)}</b>")
+
+        def _fmt_var(val: float) -> str:
+            v = float(val or 0.0)
+            if abs(v) < 1.0:
+                return "0 MMK ✅"
+            return f"{v:+,.0f} MMK"
+
+        reconciled_at = getattr(snapshot, "reconciled_at_mmt", None) or now_mmt()
+        time_str = reconciled_at.strftime("%d/%m/%Y %I:%M:%S %p MMT")
+        safe_admin = html.escape(str(getattr(snapshot, "created_by", "Admin") or "Admin"))
+        safe_notes = html.escape(str(getattr(snapshot, "notes", "") or "-"))
+
+        k_exp = float(getattr(snapshot, "expected_kpay", 0.0) or 0.0)
+        k_act = float(getattr(snapshot, "actual_kpay", 0.0) or 0.0)
+        k_var = float(getattr(snapshot, "variance_kpay", 0.0) or 0.0)
+
+        w_exp = float(getattr(snapshot, "expected_wave", 0.0) or 0.0)
+        w_act = float(getattr(snapshot, "actual_wave", 0.0) or 0.0)
+        w_var = float(getattr(snapshot, "variance_wave", 0.0) or 0.0)
+
+        t_exp = float(getattr(snapshot, "expected_total", 0.0) or 0.0)
+        t_act = float(getattr(snapshot, "actual_total", 0.0) or 0.0)
+        t_var = float(getattr(snapshot, "variance_total", 0.0) or 0.0)
+
+        cust_bal = float(getattr(snapshot, "customer_wallet_total", 0.0) or 0.0)
+        net_free = float(getattr(snapshot, "net_free_cash", 0.0) or 0.0)
+        adj_net = float(getattr(snapshot, "admin_adjust_net", 0.0) or 0.0)
+        p_dep_cnt = int(getattr(snapshot, "pending_deposits_count", 0) or 0)
+        p_dep_amt = float(getattr(snapshot, "pending_deposits_amount", 0.0) or 0.0)
+        p_wd_cnt = int(getattr(snapshot, "pending_withdrawals_count", 0) or 0)
+        p_wd_amt = float(getattr(snapshot, "pending_withdrawals_amount", 0.0) or 0.0)
+
+        extra_lines = []
+        if abs(adj_net) >= 1.0:
+            extra_lines.append(f"⚠️ <b>ကာလအတွင်း Admin Adjust:</b> {adj_net:+,.0f} MMK")
+        if p_dep_cnt > 0 or p_wd_cnt > 0:
+            extra_lines.append(
+                f"⏳ <b>စစ်ဆေးဆဲ (Pending):</b> ငွေသွင်း {p_dep_cnt} ခု ({p_dep_amt:,.0f}) | ငွေထုတ် {p_wd_cnt} ခု ({p_wd_amt:,.0f})"
+            )
+        extra_block = ("\n" + "\n".join(extra_lines)) if extra_lines else ""
+
+        alert_text = (
+            f"📒 <b>[CASH RECONCILIATION - {html.escape(period_type)}]</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"📌 <b>အခြေအနေ:</b> {status_badge}\n"
+            f"🛡️ <b>စာရင်းပိတ် Admin:</b> <b>{safe_admin}</b>\n"
+            f"⏱️ <b>အချိန်:</b> {time_str}\n\n"
+            f"💙 <b>KBZPay (KPay):</b>\n"
+            f"   • ရှိသင့်ငွေ: {k_exp:,.0f} MMK\n"
+            f"   • တကယ်ရှိငွေ: <b>{k_act:,.0f} MMK</b>\n"
+            f"   • ကွာဟချက်: <b>{_fmt_var(k_var)}</b>\n\n"
+            f"💛 <b>WavePay:</b>\n"
+            f"   • ရှိသင့်ငွေ: {w_exp:,.0f} MMK\n"
+            f"   • တကယ်ရှိငွေ: <b>{w_act:,.0f} MMK</b>\n"
+            f"   • ကွာဟချက်: <b>{_fmt_var(w_var)}</b>\n\n"
+            f"💰 <b>စုစုပေါင်း (Total Cash):</b>\n"
+            f"   • ရှိသင့်စုစုပေါင်း: {t_exp:,.0f} MMK\n"
+            f"   • တကယ်ရှိစုစုပေါင်း: <b>{t_act:,.0f} MMK</b>\n"
+            f"   • စုစုပေါင်းကွာဟချက်: <b>{_fmt_var(t_var)}</b>\n\n"
+            f"👥 <b>Customer Wallet စုစုပေါင်း:</b> {cust_bal:,.0f} MMK\n"
+            f"🏦 <b>လက်ငင်းအသားတင် (Net Free Cash):</b> <b>{net_free:+,.0f} MMK</b>"
+            f"{extra_block}\n"
+            f"📝 <b>မှတ်ချက်:</b> <i>{safe_notes}</i>\n"
+            f"━━━━━━━━━━━━━━━━━━━━"
+        )
+
+        def _send_async(gid, txt):
+            send_telegram_message(gid, txt)
+
+        t = threading.Thread(target=_send_async, args=(group_id, alert_text), daemon=True)
+        t.start()
+        return True
+    except Exception as e:
+        logger.error(f"Error in notify_reconciliation_summary: {e}")
+        return False
+
 def upsert_telegram_mapping(db: Session, phone: str, chat_id: str, username: str = None, first_name: str = None):
     """Safely inserts or updates a Telegram chat mapping without duplicate key conflicts."""
     clean_phone = normalize_phone(phone)

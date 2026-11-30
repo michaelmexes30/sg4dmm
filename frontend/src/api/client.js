@@ -861,6 +861,52 @@ export const apiClient = {
 
   getAdminMiniGamesArchiveStatus() {
     return this.request('/admin/minigames/archive-status');
+  },
+
+  // Admin Cash Reconciliation (KPay / WavePay Audit)
+  getAdminReconciliationLive() {
+    return this.request('/admin/reconciliation/live');
+  },
+
+  getAdminReconciliationSnapshot(snapshotId) {
+    return this.request(`/admin/reconciliation/snapshots/${snapshotId}`);
+  },
+
+  ocrAdminWalletBalance(file, gateway = 'kpay') {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('gateway', gateway);
+    return this.request('/admin/reconciliation/ocr-balance', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  setAdminReconciliationOpening(payload) {
+    return this.request('/admin/reconciliation/opening', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createAdminReconciliationSnapshot(payload) {
+    return this.request('/admin/reconciliation/snapshots', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  addAdminOwnerCashMovement(payload) {
+    return this.request('/admin/reconciliation/movements', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAdminOwnerCashMovement(movementId) {
+    return this.request(`/admin/reconciliation/movements/${movementId}`, {
+      method: 'DELETE',
+    });
   }
 };
 

@@ -17,6 +17,7 @@ from app.models.settings import SystemSetting
 from app.models.transaction import Transaction
 from app.models.ledger import FinancialLedger
 from app.models.mini_game import MiniGameBet, MiniGameDailyStatement
+from app.models.reconciliation import CashReconciliationSnapshot, OwnerCashMovement
 from app.seeds.seed_data import seed_database
 from app.seeds.seed_admin_data import seed_admin_and_system_data
 from app.core.archiver import archive_old_records, archive_and_prune_minigames
@@ -34,6 +35,7 @@ from app.api.lottery import router as lottery_router
 from app.api.admin import router as admin_router
 from app.api.notifications import router as notifications_router
 from app.api.minigames import router as minigames_router
+from app.api.reconciliation import router as reconciliation_router
 
 scheduler = BackgroundScheduler(timezone=pytz.timezone(settings.TIMEZONE_MMT))
 
@@ -119,6 +121,58 @@ async def lifespan(app: FastAPI):
                     "ALTER TABLE financial_ledger ALTER COLUMN reference_type TYPE VARCHAR(100)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_twod_draws_date_session ON twod_draws (draw_date, session)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_threed_draws_date ON threed_draws (draw_date)",
+                    """CREATE TABLE IF NOT EXISTS cash_reconciliation_snapshots (
+                        id SERIAL PRIMARY KEY,
+                        period_type VARCHAR(20) NOT NULL DEFAULT 'DAILY',
+                        period_start_mmt TIMESTAMP,
+                        reconciled_at_mmt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        opening_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        deposits_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        withdrawals_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        owner_in_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        owner_out_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        expected_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        actual_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        variance_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        kpay_screenshot_b64 TEXT,
+                        opening_wave FLOAT NOT NULL DEFAULT 0.0,
+                        deposits_wave FLOAT NOT NULL DEFAULT 0.0,
+                        withdrawals_wave FLOAT NOT NULL DEFAULT 0.0,
+                        owner_in_wave FLOAT NOT NULL DEFAULT 0.0,
+                        owner_out_wave FLOAT NOT NULL DEFAULT 0.0,
+                        expected_wave FLOAT NOT NULL DEFAULT 0.0,
+                        actual_wave FLOAT NOT NULL DEFAULT 0.0,
+                        variance_wave FLOAT NOT NULL DEFAULT 0.0,
+                        wave_screenshot_b64 TEXT,
+                        expected_total FLOAT NOT NULL DEFAULT 0.0,
+                        actual_total FLOAT NOT NULL DEFAULT 0.0,
+                        variance_total FLOAT NOT NULL DEFAULT 0.0,
+                        customer_wallet_total FLOAT NOT NULL DEFAULT 0.0,
+                        net_free_cash FLOAT NOT NULL DEFAULT 0.0,
+                        admin_adjust_net FLOAT NOT NULL DEFAULT 0.0,
+                        pending_deposits_count INTEGER NOT NULL DEFAULT 0,
+                        pending_deposits_amount FLOAT NOT NULL DEFAULT 0.0,
+                        pending_withdrawals_count INTEGER NOT NULL DEFAULT 0,
+                        pending_withdrawals_amount FLOAT NOT NULL DEFAULT 0.0,
+                        status VARCHAR(20) NOT NULL DEFAULT 'BALANCED',
+                        notes TEXT,
+                        created_by VARCHAR(100) NOT NULL DEFAULT 'Admin',
+                        is_active_baseline BOOLEAN NOT NULL DEFAULT TRUE
+                    )""",
+                    "CREATE INDEX IF NOT EXISTS ix_cash_recon_reconciled_at ON cash_reconciliation_snapshots (reconciled_at_mmt)",
+                    "CREATE INDEX IF NOT EXISTS ix_cash_recon_active_baseline ON cash_reconciliation_snapshots (is_active_baseline)",
+                    """CREATE TABLE IF NOT EXISTS owner_cash_movements (
+                        id SERIAL PRIMARY KEY,
+                        movement_type VARCHAR(30) NOT NULL,
+                        gateway VARCHAR(20) NOT NULL,
+                        amount FLOAT NOT NULL,
+                        notes TEXT,
+                        created_by VARCHAR(100) NOT NULL DEFAULT 'Admin',
+                        created_at_mmt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        is_archived BOOLEAN NOT NULL DEFAULT FALSE
+                    )""",
+                    "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_created_at ON owner_cash_movements (created_at_mmt)",
+                    "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_archived ON owner_cash_movements (is_archived)",
                 ]
                 settings_cols_pg = [
                     ("agent_tier1_turnover", "FLOAT DEFAULT 0.0"),
@@ -163,7 +217,7 @@ async def lifespan(app: FastAPI):
                         print(f"Autocommit DDL note ({ddl[:45]}...): {ddl_ex}")
 
                 # Safely synchronize PostgreSQL primary key sequences
-                for seq_tbl in ["lottery_draws", "twod_draws", "threed_draws", "bet_slips", "bet_items", "users", "transactions", "financial_ledger", "mini_game_bets", "mini_game_daily_statements"]:
+                for seq_tbl in ["lottery_draws", "twod_draws", "threed_draws", "bet_slips", "bet_items", "users", "transactions", "financial_ledger", "mini_game_bets", "mini_game_daily_statements", "cash_reconciliation_snapshots", "owner_cash_movements"]:
                     try:
                         ac_conn.execute(text(f"SELECT setval(pg_get_serial_sequence('{seq_tbl}', 'id'), coalesce(max(id), 1), true) FROM {seq_tbl}"))
                     except Exception:
@@ -177,6 +231,58 @@ async def lifespan(app: FastAPI):
                     "CREATE INDEX IF NOT EXISTS ix_bet_slips_game_draw_status ON bet_slips (game_type, draw_id, status)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_twod_draws_date_session ON twod_draws (draw_date, session)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_threed_draws_date ON threed_draws (draw_date)",
+                    """CREATE TABLE IF NOT EXISTS cash_reconciliation_snapshots (
+                        id SERIAL PRIMARY KEY,
+                        period_type VARCHAR(20) NOT NULL DEFAULT 'DAILY',
+                        period_start_mmt TIMESTAMP,
+                        reconciled_at_mmt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        opening_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        deposits_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        withdrawals_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        owner_in_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        owner_out_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        expected_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        actual_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        variance_kpay FLOAT NOT NULL DEFAULT 0.0,
+                        kpay_screenshot_b64 TEXT,
+                        opening_wave FLOAT NOT NULL DEFAULT 0.0,
+                        deposits_wave FLOAT NOT NULL DEFAULT 0.0,
+                        withdrawals_wave FLOAT NOT NULL DEFAULT 0.0,
+                        owner_in_wave FLOAT NOT NULL DEFAULT 0.0,
+                        owner_out_wave FLOAT NOT NULL DEFAULT 0.0,
+                        expected_wave FLOAT NOT NULL DEFAULT 0.0,
+                        actual_wave FLOAT NOT NULL DEFAULT 0.0,
+                        variance_wave FLOAT NOT NULL DEFAULT 0.0,
+                        wave_screenshot_b64 TEXT,
+                        expected_total FLOAT NOT NULL DEFAULT 0.0,
+                        actual_total FLOAT NOT NULL DEFAULT 0.0,
+                        variance_total FLOAT NOT NULL DEFAULT 0.0,
+                        customer_wallet_total FLOAT NOT NULL DEFAULT 0.0,
+                        net_free_cash FLOAT NOT NULL DEFAULT 0.0,
+                        admin_adjust_net FLOAT NOT NULL DEFAULT 0.0,
+                        pending_deposits_count INTEGER NOT NULL DEFAULT 0,
+                        pending_deposits_amount FLOAT NOT NULL DEFAULT 0.0,
+                        pending_withdrawals_count INTEGER NOT NULL DEFAULT 0,
+                        pending_withdrawals_amount FLOAT NOT NULL DEFAULT 0.0,
+                        status VARCHAR(20) NOT NULL DEFAULT 'BALANCED',
+                        notes TEXT,
+                        created_by VARCHAR(100) NOT NULL DEFAULT 'Admin',
+                        is_active_baseline BOOLEAN NOT NULL DEFAULT TRUE
+                    )""",
+                    "CREATE INDEX IF NOT EXISTS ix_cash_recon_reconciled_at ON cash_reconciliation_snapshots (reconciled_at_mmt)",
+                    "CREATE INDEX IF NOT EXISTS ix_cash_recon_active_baseline ON cash_reconciliation_snapshots (is_active_baseline)",
+                    """CREATE TABLE IF NOT EXISTS owner_cash_movements (
+                        id SERIAL PRIMARY KEY,
+                        movement_type VARCHAR(30) NOT NULL,
+                        gateway VARCHAR(20) NOT NULL,
+                        amount FLOAT NOT NULL,
+                        notes TEXT,
+                        created_by VARCHAR(100) NOT NULL DEFAULT 'Admin',
+                        created_at_mmt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        is_archived BOOLEAN NOT NULL DEFAULT FALSE
+                    )""",
+                    "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_created_at ON owner_cash_movements (created_at_mmt)",
+                    "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_archived ON owner_cash_movements (is_archived)",
                 ]
                 for ddl in sqlite_ddls:
                     try:
@@ -629,6 +735,7 @@ app.include_router(lottery_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(notifications_router, prefix="/api")
 app.include_router(minigames_router, prefix="/api")
+app.include_router(reconciliation_router, prefix="/api")
 
 @app.api_route("/api/health", methods=["GET", "HEAD"])
 def health_check():

@@ -414,3 +414,155 @@ def parse_and_validate_receipt(
         "slip_time": slip_time,
         "slip_datetime": slip_datetime
     }
+
+
+def compress_image_to_data_uri(image_bytes: bytes, max_width: int = 800, quality: int = 65) -> Optional[str]:
+    """
+    Compresses an uploaded image into a compact JPEG base64 data URI (<= ~150KB)
+    so screenshot proofs persist reliably in PostgreSQL across Render restarts.
+    """
+    if not image_bytes:
+        return None
+    import base64
+    from io import BytesIO
+
+    if Image is None:
+        encoded = base64.b64encode(image_bytes).decode("ascii")
+        return f"data:image/jpeg;base64,{encoded}"
+
+    try:
+        img = Image.open(BytesIO(image_bytes))
+        if img.mode in ("RGBA", "P", "LA"):
+            bg = Image.new("RGB", img.size, (255, 255, 255))
+            if img.mode == "P":
+                img = img.convert("RGBA")
+            bg.paste(img, mask=img.split()[-1] if img.mode in ("RGBA", "LA") else None)
+            img = bg
+        elif img.mode != "RGB":
+            img = img.convert("RGB")
+
+        if img.width > max_width:
+            ratio = max_width / float(img.width)
+            new_height = max(1, int(img.height * ratio))
+            img = img.resize((max_width, new_height), Image.Resampling.LANCZOS)
+
+        buf = BytesIO()
+        img.save(buf, format="JPEG", quality=quality, optimize=True)
+        encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+        return f"data:image/jpeg;base64,{encoded}"
+    except Exception as e:
+        logger.warning(f"compress_image_to_data_uri fallback: {e}")
+        return None
+
+
+def parse_wallet_balance_text(raw_text: str, gateway: str = "") -> Dict[str, Any]:
+    """
+    Extracts wallet balance figure(s) from KPay / WavePay balance screenshot OCR text.
+    Filters out phone numbers, dates, times, percentages, and masked tokens.
+    """
+    if not raw_text or not str(raw_text).strip():
+        return {"detected_amount": None, "confidence": "none", "candidates": []}
+
+    text = str(raw_text).replace("\r", " ").replace("\n", " ")
+
+    # Remove noise tokens before scanning numbers
+    cleaned = re.sub(r'(?:\+?959|09)\d{7,9}', ' ', text)
+    cleaned = re.sub(r'\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b', ' ', cleaned)
+    cleaned = re.sub(r'\b\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}\b', ' ', cleaned)
+    cleaned = re.sub(r'\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?\b', ' ', cleaned)
+    cleaned = re.sub(r'\b\d{1,3}(?:\.\d+)?%', ' ', cleaned)
+    cleaned = re.sub(r'\*+\d*', ' ', cleaned)
+
+    high_candidates = []
+    med_candidates = []
+
+    def _to_float(num_str: str) -> Optional[float]:
+        try:
+            val = float(num_str.replace(",", "").strip())
+            if 0.0 <= val <= 500_000_000.0:
+                return round(val, 2)
+        except Exception:
+            pass
+        return None
+
+    # Priority 1a: Numbers immediately paired with Ks / MMK / Kyat(s) / ကျပ်
+    unit_patterns = [
+        r'(?:Ks|MMK|Kyats?|KYATS?|ကျပ်)\s*[:.]?\s*(\d[\d,]*(?:\.\d{1,2})?)',
+        r'(\d[\d,]*(?:\.\d{1,2})?)\s*(?:Ks|MMK|Kyats?|KYATS?|ကျပ်)\b',
+    ]
+    for pat in unit_patterns:
+        for m in re.finditer(pat, cleaned, re.IGNORECASE):
+            val = _to_float(m.group(1))
+            if val is not None:
+                high_candidates.append(val)
+
+    # Priority 1b: Numbers within ~45 chars after Balance / Available / လက်ကျန် keywords
+    kw_pattern = r'(?:Balance|Available(?:\s+Balance)?|Total\s+Balance|Current\s+Balance|Main\s+Account|လက်ကျန်ငွေ|လက်ကျန်).{0,45}?(\d[\d,]*(?:\.\d{1,2})?)'
+    for m in re.finditer(kw_pattern, cleaned, re.IGNORECASE):
+        val = _to_float(m.group(1))
+        if val is not None:
+            high_candidates.append(val)
+
+    # Priority 2: Comma-formatted amounts or .00 currency decimals anywhere in cleaned text
+    for m in re.finditer(r'\b(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2})\b', cleaned):
+        val = _to_float(m.group(1))
+        if val is not None:
+            med_candidates.append(val)
+
+    # Deduplicate preserving priority order
+    ordered = []
+    seen = set()
+    for val in high_candidates + med_candidates:
+        if val not in seen:
+            seen.add(val)
+            ordered.append(val)
+
+    if high_candidates:
+        confidence = "high"
+    elif med_candidates:
+        confidence = "medium"
+    else:
+        confidence = "none"
+
+    return {
+        "detected_amount": ordered[0] if ordered else None,
+        "confidence": confidence,
+        "candidates": ordered[:6],
+    }
+
+
+def extract_wallet_balance_from_image(
+    image_bytes: bytes,
+    filename: str = "balance.jpg",
+    gateway: str = ""
+) -> Dict[str, Any]:
+    """
+    Compresses a wallet balance screenshot, extracts OCR text, and parses candidate balances.
+    """
+    import tempfile
+
+    compressed_b64 = compress_image_to_data_uri(image_bytes)
+    ext = os.path.splitext(filename or "balance.jpg")[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+        ext = ".jpg"
+
+    raw_text = ""
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
+            tmp.write(image_bytes)
+            tmp_path = tmp.name
+        raw_text = extract_text_from_image(tmp_path) or ""
+    except Exception as e:
+        logger.error(f"extract_wallet_balance_from_image OCR failed: {e}")
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+
+    parsed = parse_wallet_balance_text(raw_text, gateway=gateway)
+    parsed["raw_text"] = raw_text[:600]
+    parsed["compressed_b64"] = compressed_b64
+    return parsed

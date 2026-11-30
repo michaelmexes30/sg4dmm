@@ -46,6 +46,7 @@ import WeeklyBonusView from './views/WeeklyBonusView';
 import DashboardOverviewView from './views/DashboardOverviewView';
 import DepositView from './views/DepositView';
 import MiniGamesAdminView from './views/MiniGamesAdminView';
+import CashReconciliationView from './views/CashReconciliationView';
 
 class ViewErrorBoundary extends React.Component {
   constructor(props) {
@@ -199,6 +200,7 @@ export default function AdminPortal({ onBackToApp }) {
     '3d-bet-history': '3d',
     'top-up': 'balance',
     'withdraw': 'balance',
+    'cash-reconciliation': 'balance',
     'system-users': 'members',
     'app-users': 'members',
     'agent-commissions': 'members',
@@ -375,6 +377,14 @@ export default function AdminPortal({ onBackToApp }) {
                         {pendingCounts.withdrawals}
                       </span>
                     )}
+                  </button>
+                  <button
+                    onClick={() => handleSelectMenu('cash-reconciliation')}
+                    className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between cursor-pointer ${
+                      activeMenu === 'cash-reconciliation' ? 'bg-blue-600/20 text-blue-300 font-bold border border-blue-500/30' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <span>Cash Reconciliation</span>
                   </button>
                 </div>
               )}
@@ -704,6 +714,10 @@ export default function AdminPortal({ onBackToApp }) {
 
             {activeMenu === 'withdraw' && (
               <WithdrawView onNotify={showNotification} />
+            )}
+
+            {activeMenu === 'cash-reconciliation' && (
+              <CashReconciliationView onNotify={showNotification} />
             )}
 
             {activeMenu === 'system-users' && (
