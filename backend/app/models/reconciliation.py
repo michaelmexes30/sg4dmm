@@ -37,6 +37,17 @@ class CashReconciliationSnapshot(Base):
     variance_wave = Column(Float, default=0.0, nullable=False)
     wave_screenshot_b64 = Column(Text, nullable=True)
 
+    # Bank Account Reconciliation Fields
+    opening_bank = Column(Float, default=0.0, nullable=False)
+    deposits_bank = Column(Float, default=0.0, nullable=False)
+    withdrawals_bank = Column(Float, default=0.0, nullable=False)
+    owner_in_bank = Column(Float, default=0.0, nullable=False)
+    owner_out_bank = Column(Float, default=0.0, nullable=False)
+    expected_bank = Column(Float, default=0.0, nullable=False)
+    actual_bank = Column(Float, default=0.0, nullable=False)
+    variance_bank = Column(Float, default=0.0, nullable=False)
+    bank_screenshot_b64 = Column(Text, nullable=True)
+
     # Combined & Solvency Audit Context
     expected_total = Column(Float, default=0.0, nullable=False)
     actual_total = Column(Float, default=0.0, nullable=False)

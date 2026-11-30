@@ -22,6 +22,18 @@ VALID_MOVEMENT_TYPES = {
     "EXPENSE_OUT",
     "TRANSFER_KPAY_TO_WAVE",
     "TRANSFER_WAVE_TO_KPAY",
+    "TRANSFER_KPAY_TO_BANK",
+    "TRANSFER_WAVE_TO_BANK",
+    "TRANSFER_BANK_TO_KPAY",
+    "TRANSFER_BANK_TO_WAVE",
+}
+TRANSFER_GATEWAY_LABELS = {
+    "TRANSFER_KPAY_TO_WAVE": "kpay->wave",
+    "TRANSFER_WAVE_TO_KPAY": "wave->kpay",
+    "TRANSFER_KPAY_TO_BANK": "kpay->bank",
+    "TRANSFER_WAVE_TO_BANK": "wave->bank",
+    "TRANSFER_BANK_TO_KPAY": "bank->kpay",
+    "TRANSFER_BANK_TO_WAVE": "bank->wave",
 }
 VALID_OPEX_CATEGORIES = {
     "SALARY_WAGES",
@@ -40,8 +52,10 @@ ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 class OpeningBaselineRequest(BaseModel):
     actual_kpay: float = Field(0.0, ge=0.0)
     actual_wave: float = Field(0.0, ge=0.0)
+    actual_bank: float = Field(0.0, ge=0.0)
     kpay_screenshot_b64: Optional[str] = None
     wave_screenshot_b64: Optional[str] = None
+    bank_screenshot_b64: Optional[str] = None
     notes: Optional[str] = ""
     reset_staging: bool = False
     send_telegram: bool = True
@@ -51,8 +65,10 @@ class CreateSnapshotRequest(BaseModel):
     period_type: str = "DAILY"
     actual_kpay: float = Field(..., ge=0.0)
     actual_wave: float = Field(..., ge=0.0)
+    actual_bank: float = Field(0.0, ge=0.0)
     kpay_screenshot_b64: Optional[str] = None
     wave_screenshot_b64: Optional[str] = None
+    bank_screenshot_b64: Optional[str] = None
     notes: Optional[str] = ""
     send_telegram: bool = True
 
@@ -94,6 +110,8 @@ def _bucket_gateway(gw: Optional[str]) -> Optional[str]:
         return "kpay"
     if "wave" in g:
         return "wavepay"
+    if "bank" in g or "aya" in g or "cb" in g:
+        return "bank"
     return None
 
 
@@ -121,6 +139,15 @@ def _serialize_snapshot(snap: CashReconciliationSnapshot, include_screenshots: b
         "actual_wave": float(snap.actual_wave or 0.0),
         "variance_wave": float(snap.variance_wave or 0.0),
         "has_wave_screenshot": bool(snap.wave_screenshot_b64),
+        "opening_bank": float(snap.opening_bank or 0.0),
+        "deposits_bank": float(snap.deposits_bank or 0.0),
+        "withdrawals_bank": float(snap.withdrawals_bank or 0.0),
+        "owner_in_bank": float(snap.owner_in_bank or 0.0),
+        "owner_out_bank": float(snap.owner_out_bank or 0.0),
+        "expected_bank": float(snap.expected_bank or 0.0),
+        "actual_bank": float(snap.actual_bank or 0.0),
+        "variance_bank": float(snap.variance_bank or 0.0),
+        "has_bank_screenshot": bool(snap.bank_screenshot_b64),
         "expected_total": float(snap.expected_total or 0.0),
         "actual_total": float(snap.actual_total or 0.0),
         "variance_total": float(snap.variance_total or 0.0),
@@ -140,6 +167,7 @@ def _serialize_snapshot(snap: CashReconciliationSnapshot, include_screenshots: b
     if include_screenshots:
         data["kpay_screenshot_b64"] = snap.kpay_screenshot_b64
         data["wave_screenshot_b64"] = snap.wave_screenshot_b64
+        data["bank_screenshot_b64"] = snap.bank_screenshot_b64
     return data
 
 
@@ -163,16 +191,19 @@ def _compute_live_period(
     period_end_mmt: datetime,
     opening_kpay: float,
     opening_wave: float,
+    opening_bank: float = 0.0,
 ) -> Dict[str, Any]:
     """
-    Computes expected KPay & WavePay balances strictly from period_start_mmt (exclusive)
+    Computes expected KPay, WavePay & Bank balances strictly from period_start_mmt (exclusive)
     to period_end_mmt (inclusive) using approved deposits, completed withdrawals, and
     non-archived OwnerCashMovement records, plus live customer solvency and audit warnings.
     """
     deposits_kpay = 0.0
     deposits_wave = 0.0
+    deposits_bank = 0.0
     withdrawals_kpay = 0.0
     withdrawals_wave = 0.0
+    withdrawals_bank = 0.0
 
     tx_time = func.coalesce(Transaction.reviewed_at, Transaction.created_at)
 
@@ -190,6 +221,8 @@ def _compute_live_period(
             deposits_kpay += amt
         elif bucket == "wavepay":
             deposits_wave += amt
+        elif bucket == "bank":
+            deposits_bank += amt
 
     wd_q = db.query(Transaction).filter(
         Transaction.tx_type == TransactionType.WITHDRAWAL,
@@ -205,11 +238,15 @@ def _compute_live_period(
             withdrawals_kpay += amt
         elif bucket == "wavepay":
             withdrawals_wave += amt
+        elif bucket == "bank":
+            withdrawals_bank += amt
 
     owner_in_kpay = 0.0
     owner_out_kpay = 0.0
     owner_in_wave = 0.0
     owner_out_wave = 0.0
+    owner_in_bank = 0.0
+    owner_out_bank = 0.0
 
     mv_q = db.query(OwnerCashMovement).filter(
         OwnerCashMovement.is_archived == False,
@@ -228,17 +265,33 @@ def _compute_live_period(
                 owner_in_kpay += amt
             elif gw == "wavepay":
                 owner_in_wave += amt
+            elif gw == "bank":
+                owner_in_bank += amt
         elif mt in ("PROFIT_OUT", "EXPENSE_OUT"):
             if gw == "kpay":
                 owner_out_kpay += amt
             elif gw == "wavepay":
                 owner_out_wave += amt
+            elif gw == "bank":
+                owner_out_bank += amt
         elif mt == "TRANSFER_KPAY_TO_WAVE":
             owner_out_kpay += amt
             owner_in_wave += amt
         elif mt == "TRANSFER_WAVE_TO_KPAY":
             owner_out_wave += amt
             owner_in_kpay += amt
+        elif mt == "TRANSFER_KPAY_TO_BANK":
+            owner_out_kpay += amt
+            owner_in_bank += amt
+        elif mt == "TRANSFER_WAVE_TO_BANK":
+            owner_out_wave += amt
+            owner_in_bank += amt
+        elif mt == "TRANSFER_BANK_TO_KPAY":
+            owner_out_bank += amt
+            owner_in_kpay += amt
+        elif mt == "TRANSFER_BANK_TO_WAVE":
+            owner_out_bank += amt
+            owner_in_wave += amt
 
     opex_period_by_category: Dict[str, float] = {k: 0.0 for k in VALID_OPEX_CATEGORIES}
     opex_period_total = 0.0
@@ -280,7 +333,11 @@ def _compute_live_period(
         float(opening_wave) + deposits_wave - withdrawals_wave + owner_in_wave - owner_out_wave,
         2,
     )
-    expected_total = round(expected_kpay + expected_wave, 2)
+    expected_bank = round(
+        float(opening_bank) + deposits_bank - withdrawals_bank + owner_in_bank - owner_out_bank,
+        2,
+    )
+    expected_total = round(expected_kpay + expected_wave + expected_bank, 2)
 
     customer_wallet_total = float(
         db.query(func.coalesce(func.sum(User.balance), 0.0))
@@ -337,6 +394,12 @@ def _compute_live_period(
             "owner_in_wave": round(owner_in_wave, 2),
             "owner_out_wave": round(owner_out_wave, 2),
             "expected_wave": expected_wave,
+            "opening_bank": round(float(opening_bank), 2),
+            "deposits_bank": round(deposits_bank, 2),
+            "withdrawals_bank": round(withdrawals_bank, 2),
+            "owner_in_bank": round(owner_in_bank, 2),
+            "owner_out_bank": round(owner_out_bank, 2),
+            "expected_bank": expected_bank,
             "expected_total": expected_total,
             "customer_wallet_total": round(customer_wallet_total, 2),
             "admin_adjust_net": round(admin_adjust_net, 2),
@@ -383,12 +446,14 @@ def get_live_reconciliation(
         period_start = last_snap.reconciled_at_mmt
         opening_kpay = float(last_snap.actual_kpay or 0.0)
         opening_wave = float(last_snap.actual_wave or 0.0)
+        opening_bank = float(last_snap.actual_bank or 0.0)
     else:
         period_start = None
         opening_kpay = 0.0
         opening_wave = 0.0
+        opening_bank = 0.0
 
-    computed = _compute_live_period(db, period_start, now, opening_kpay, opening_wave)
+    computed = _compute_live_period(db, period_start, now, opening_kpay, opening_wave, opening_bank)
 
     return {
         "has_baseline": bool(last_snap),
@@ -465,6 +530,7 @@ def set_opening_baseline(
 
     kpay_b64 = _validate_screenshot_b64(req.kpay_screenshot_b64, "KPay")
     wave_b64 = _validate_screenshot_b64(req.wave_screenshot_b64, "WavePay")
+    bank_b64 = _validate_screenshot_b64(req.bank_screenshot_b64, "Bank")
 
     if req.reset_staging:
         db.query(CashReconciliationSnapshot).filter(
@@ -477,7 +543,8 @@ def set_opening_baseline(
     now = now_mmt()
     actual_kpay = round(float(req.actual_kpay or 0.0), 2)
     actual_wave = round(float(req.actual_wave or 0.0), 2)
-    actual_total = round(actual_kpay + actual_wave, 2)
+    actual_bank = round(float(req.actual_bank or 0.0), 2)
+    actual_total = round(actual_kpay + actual_wave + actual_bank, 2)
 
     customer_wallet_total = float(
         db.query(func.coalesce(func.sum(User.balance), 0.0))
@@ -522,6 +589,15 @@ def set_opening_baseline(
         actual_wave=actual_wave,
         variance_wave=0.0,
         wave_screenshot_b64=wave_b64,
+        opening_bank=actual_bank,
+        deposits_bank=0.0,
+        withdrawals_bank=0.0,
+        owner_in_bank=0.0,
+        owner_out_bank=0.0,
+        expected_bank=actual_bank,
+        actual_bank=actual_bank,
+        variance_bank=0.0,
+        bank_screenshot_b64=bank_b64,
         expected_total=actual_total,
         actual_total=actual_total,
         variance_total=0.0,
@@ -573,21 +649,25 @@ def create_reconciliation_snapshot(
 
     kpay_b64 = _validate_screenshot_b64(req.kpay_screenshot_b64, "KPay")
     wave_b64 = _validate_screenshot_b64(req.wave_screenshot_b64, "WavePay")
+    bank_b64 = _validate_screenshot_b64(req.bank_screenshot_b64, "Bank")
 
     now = now_mmt()
     period_start = last_snap.reconciled_at_mmt
     opening_kpay = float(last_snap.actual_kpay or 0.0)
     opening_wave = float(last_snap.actual_wave or 0.0)
+    opening_bank = float(last_snap.actual_bank or 0.0)
 
-    computed = _compute_live_period(db, period_start, now, opening_kpay, opening_wave)
+    computed = _compute_live_period(db, period_start, now, opening_kpay, opening_wave, opening_bank)
     live = computed["live"]
 
     actual_kpay = round(float(req.actual_kpay), 2)
     actual_wave = round(float(req.actual_wave), 2)
-    actual_total = round(actual_kpay + actual_wave, 2)
+    actual_bank = round(float(req.actual_bank or 0.0), 2)
+    actual_total = round(actual_kpay + actual_wave + actual_bank, 2)
 
     variance_kpay = round(actual_kpay - live["expected_kpay"], 2)
     variance_wave = round(actual_wave - live["expected_wave"], 2)
+    variance_bank = round(actual_bank - live["expected_bank"], 2)
     variance_total = round(actual_total - live["expected_total"], 2)
 
     if abs(variance_total) < 1.0:
@@ -619,6 +699,15 @@ def create_reconciliation_snapshot(
         actual_wave=actual_wave,
         variance_wave=variance_wave,
         wave_screenshot_b64=wave_b64,
+        opening_bank=live["opening_bank"],
+        deposits_bank=live["deposits_bank"],
+        withdrawals_bank=live["withdrawals_bank"],
+        owner_in_bank=live["owner_in_bank"],
+        owner_out_bank=live["owner_out_bank"],
+        expected_bank=live["expected_bank"],
+        actual_bank=actual_bank,
+        variance_bank=variance_bank,
+        bank_screenshot_b64=bank_b64,
         expected_total=live["expected_total"],
         actual_total=actual_total,
         variance_total=variance_total,
@@ -662,17 +751,17 @@ def create_owner_cash_movement(
 
     gw = str(req.gateway or "").strip().lower()
     cat = None
-    if mtype in ("TRANSFER_KPAY_TO_WAVE", "TRANSFER_WAVE_TO_KPAY"):
-        gw = "both"
+    if mtype in TRANSFER_GATEWAY_LABELS:
+        gw = TRANSFER_GATEWAY_LABELS[mtype]
     elif mtype == "EXPENSE_OUT":
-        if gw not in ("kpay", "wavepay", "cash_bank"):
-            raise HTTPException(status_code=400, detail="gateway for EXPENSE_OUT must be 'kpay', 'wavepay', or 'cash_bank'.")
+        if gw not in ("kpay", "wavepay", "bank", "cash_bank"):
+            raise HTTPException(status_code=400, detail="gateway for EXPENSE_OUT must be 'kpay', 'wavepay', 'bank', or 'cash_bank'.")
         raw_cat = str(req.category or "").strip().upper()
         cat = raw_cat if raw_cat else "OTHER_OPEX"
         if cat not in VALID_OPEX_CATEGORIES:
             raise HTTPException(status_code=400, detail="Invalid OPEX category.")
-    elif gw not in ("kpay", "wavepay"):
-        raise HTTPException(status_code=400, detail="gateway must be 'kpay' or 'wavepay'.")
+    elif gw not in ("kpay", "wavepay", "bank"):
+        raise HTTPException(status_code=400, detail="gateway must be 'kpay', 'wavepay', or 'bank'.")
 
     mv = OwnerCashMovement(
         movement_type=mtype,

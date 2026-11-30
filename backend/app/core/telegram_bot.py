@@ -277,6 +277,10 @@ def notify_reconciliation_summary(db: Session, snapshot) -> bool:
         w_act = float(getattr(snapshot, "actual_wave", 0.0) or 0.0)
         w_var = float(getattr(snapshot, "variance_wave", 0.0) or 0.0)
 
+        b_exp = float(getattr(snapshot, "expected_bank", 0.0) or 0.0)
+        b_act = float(getattr(snapshot, "actual_bank", 0.0) or 0.0)
+        b_var = float(getattr(snapshot, "variance_bank", 0.0) or 0.0)
+
         t_exp = float(getattr(snapshot, "expected_total", 0.0) or 0.0)
         t_act = float(getattr(snapshot, "actual_total", 0.0) or 0.0)
         t_var = float(getattr(snapshot, "variance_total", 0.0) or 0.0)
@@ -315,6 +319,10 @@ def notify_reconciliation_summary(db: Session, snapshot) -> bool:
             f"   • ရှိသင့်ငွေ: {w_exp:,.0f} MMK\n"
             f"   • တကယ်ရှိငွေ: <b>{w_act:,.0f} MMK</b>\n"
             f"   • ကွာဟချက်: <b>{_fmt_var(w_var)}</b>\n\n"
+            f"🏛️ <b>Bank Account (ဘဏ်):</b>\n"
+            f"   • ရှိသင့်ငွေ: {b_exp:,.0f} MMK\n"
+            f"   • တကယ်ရှိငွေ: <b>{b_act:,.0f} MMK</b>\n"
+            f"   • ကွာဟချက်: <b>{_fmt_var(b_var)}</b>\n\n"
             f"💰 <b>စုစုပေါင်း (Total Cash):</b>\n"
             f"   • ရှိသင့်စုစုပေါင်း: {t_exp:,.0f} MMK\n"
             f"   • တကယ်ရှိစုစုပေါင်း: <b>{t_act:,.0f} MMK</b>\n"
