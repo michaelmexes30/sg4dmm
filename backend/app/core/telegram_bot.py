@@ -176,6 +176,63 @@ def notify_finance_alert(
         logger.error(f"Error in notify_finance_alert: {e}")
         return False
 
+
+def notify_admin_balance_adjust_alert(
+    db: Session,
+    admin_name: str,
+    player_name: str,
+    player_phone: str,
+    amount: float,
+    old_balance: float,
+    new_balance: float,
+    ref_id: str,
+    reason: str = ""
+) -> bool:
+    """
+    Sends a real-time Telegram Finance Group audit alert whenever an Admin
+    manually adjusts (adds or deducts) a player's wallet balance.
+    """
+    try:
+        from app.models.settings import SystemSetting
+        setting = db.query(SystemSetting).first()
+        group_id = (setting.telegram_finance_group_id if setting else None) or _get_fallback_group_id()
+        if not group_id:
+            logger.warning("notify_admin_balance_adjust_alert: No telegram_finance_group_id configured.")
+            return False
+
+        is_topup = float(amount) >= 0
+        header = "🛠️🟢 <b>[ADMIN MANUAL TOP-UP - ငွေထည့်သွင်းမှု]</b>" if is_topup else "🛠️🔴 <b>[ADMIN MANUAL DEDUCT - ငွေနုတ်ယူမှု]</b>"
+        action_badge = "➕ ငွေထည့်ပေးခြင်း (TOP-UP)" if is_topup else "➖ ငွေနုတ်ယူခြင်း (DEDUCT)"
+        safe_admin = html.escape(str(admin_name or "Admin"))
+        safe_player = html.escape(str(player_name or player_phone or "Player"))
+        safe_phone = html.escape(str(player_phone or "-"))
+        safe_reason = html.escape(str(reason or "-"))
+        time_str = now_mmt().strftime("%d/%m/%Y %I:%M:%S %p MMT")
+
+        alert_text = (
+            f"{header}\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"📌 <b>လုပ်ဆောင်ချက်:</b> {action_badge}\n"
+            f"🛡️ <b>ဆောင်ရွက်သူ Admin:</b> <b>{safe_admin}</b>\n"
+            f"👤 <b>ကစားသူ:</b> {safe_player} (<code>{safe_phone}</code>)\n"
+            f"💰 <b>ပမာဏ:</b> <b>{float(amount):+,.0f} MMK</b>\n"
+            f"📊 <b>လက်ကျန်ငွေ:</b> {float(old_balance):,.0f} → <b>{float(new_balance):,.0f} MMK</b>\n"
+            f"🔖 <b>Ref ID:</b> <code>{html.escape(str(ref_id))}</code>\n"
+            f"📝 <b>အကြောင်းရင်း:</b> <i>{safe_reason}</i>\n"
+            f"⏱️ <b>အချိန်:</b> {time_str}\n"
+            f"━━━━━━━━━━━━━━━━━━━━"
+        )
+
+        def _send_async(gid, txt):
+            send_telegram_message(gid, txt)
+
+        t = threading.Thread(target=_send_async, args=(group_id, alert_text), daemon=True)
+        t.start()
+        return True
+    except Exception as e:
+        logger.error(f"Error in notify_admin_balance_adjust_alert: {e}")
+        return False
+
 def upsert_telegram_mapping(db: Session, phone: str, chat_id: str, username: str = None, first_name: str = None):
     """Safely inserts or updates a Telegram chat mapping without duplicate key conflicts."""
     clean_phone = normalize_phone(phone)

@@ -3323,15 +3323,17 @@ def adjust_app_user_balance(
     old_bal = float(u.balance)
     u.balance += req.amount
     now = now_mmt()
+    ref_id = f"ADJ-{now.strftime('%Y%m%d%H%M%S')}-{u.id}"
+    admin_name = admin_user.nickname or admin_user.username or admin_user.phone or "Admin"
 
     action_label = "TOP-UP" if req.amount > 0 else "DEDUCTION"
     ledger = FinancialLedger(
-        entry_type=LedgerEntryType.DEPOSIT if req.amount > 0 else LedgerEntryType.WITHDRAWAL,
+        entry_type=LedgerEntryType.ADJUSTMENT,
         amount=req.amount,
         running_balance=u.balance,
-        reference_id=f"ADJ-{now.strftime('%Y%m%d%H%M%S')}-{u.id}",
+        reference_id=ref_id,
         reference_type="ADMIN_ADJUST",
-        description=f"Admin {action_label} by {admin_user.username or 'Admin'}: {req.reason} ({req.amount:+,.0f} MMK to {u.phone})",
+        description=f"Admin {action_label} by {admin_name}: {req.reason} ({req.amount:+,.0f} MMK to {u.phone})",
         logged_at_mmt=now,
         date_str=now.strftime("%Y-%m-%d")
     )
@@ -3347,6 +3349,22 @@ def adjust_app_user_balance(
     )
     db.add(notif)
     db.commit()
+
+    try:
+        from app.core.telegram_bot import notify_admin_balance_adjust_alert
+        notify_admin_balance_adjust_alert(
+            db=db,
+            admin_name=admin_name,
+            player_name=u.nickname or u.full_name or u.username or u.phone,
+            player_phone=u.phone,
+            amount=float(req.amount),
+            old_balance=old_bal,
+            new_balance=float(u.balance),
+            ref_id=ref_id,
+            reason=req.reason or "",
+        )
+    except Exception:
+        pass
 
     return {
         "status": "success",
@@ -3773,6 +3791,24 @@ def get_reports_financial(
             mini_stake_map[ds] = float(r.stk or 0.0)
             mini_payout_map[ds] = float(r.pay or 0.0)
 
+    # 7b. Admin Manual Balance Adjustments grouped by date_str
+    adj_q = db.query(
+        FinancialLedger.date_str.label("d"),
+        func.coalesce(func.sum(FinancialLedger.amount), 0.0).label("amt")
+    ).filter(
+        FinancialLedger.reference_type == "ADMIN_ADJUST"
+    )
+    if from_date:
+        adj_q = adj_q.filter(FinancialLedger.date_str >= from_date)
+    if to_date:
+        adj_q = adj_q.filter(FinancialLedger.date_str <= to_date)
+    admin_adjust_map = {}
+    for r in adj_q.group_by(FinancialLedger.date_str).all():
+        if r.d:
+            ds = str(r.d)
+            dates_query.add(ds)
+            admin_adjust_map[ds] = float(r.amt or 0.0)
+
     sorted_dates = sorted(list(dates_query), reverse=True)
     if from_date:
         sorted_dates = [d for d in sorted_dates if d >= from_date]
@@ -3786,6 +3822,7 @@ def get_reports_financial(
     tot_4d_bet = 0.0
     tot_top_up = 0.0
     tot_withdraw = 0.0
+    tot_admin_adjust = 0.0
     tot_payout = 0.0
     tot_commission = 0.0
     tot_bonus = 0.0
@@ -3807,6 +3844,7 @@ def get_reports_financial(
 
         d_topup = topup_map.get(d_str, 0.0)
         d_withdraw = withdraw_map.get(d_str, 0.0)
+        d_admin_adjust = admin_adjust_map.get(d_str, 0.0)
         d_comm = comm_map.get(d_str, 0.0)
         d_bonus = bonus_map.get(d_str, 0.0)
 
@@ -3851,12 +3889,13 @@ def get_reports_financial(
             d_active_tickets = d_tickets_4d + d_tickets_2d + d_tickets_3d
             d_profit = (d_bet_total - d_payout_total - d_comm - d_bonus) + d_mini_net
             d_company_bal = d_profit
-            if d_bet == 0 and d_topup == 0 and d_withdraw == 0 and d_payout == 0 and d_comm == 0 and d_bonus == 0 and d_mini_stake == 0 and d_mini_payout == 0:
+            if d_bet == 0 and d_topup == 0 and d_withdraw == 0 and d_admin_adjust == 0 and d_payout == 0 and d_comm == 0 and d_bonus == 0 and d_mini_stake == 0 and d_mini_payout == 0:
                 continue
 
         tot_4d_bet += d_bet
         tot_top_up += d_topup
         tot_withdraw += d_withdraw
+        tot_admin_adjust += d_admin_adjust
         tot_payout += d_payout
         tot_commission += d_comm
         tot_bonus += d_bonus
@@ -3884,6 +3923,7 @@ def get_reports_financial(
             "margin_percent": round(((d_bet - d_payout) / d_bet * 100.0), 2) if d_bet > 0 else 0.0,
             "top_up": float(d_topup),
             "withdraw": -float(d_withdraw) if d_withdraw > 0 else 0.0,
+            "admin_adjust": float(d_admin_adjust),
             "agent_commission": -float(d_comm) if d_comm > 0 else 0.0,
             "weekly_bonus": -float(d_bonus) if d_bonus > 0 else 0.0,
             "cash_back": -(float(d_comm) + float(d_bonus)),
@@ -3903,6 +3943,7 @@ def get_reports_financial(
             "four_d_bet": float(tot_4d_bet),
             "top_up": float(tot_top_up),
             "withdraw": -float(tot_withdraw),
+            "admin_adjust": float(tot_admin_adjust),
             "four_d_payout": -float(tot_payout),
             "agent_commission": -float(tot_commission),
             "weekly_bonus": -float(tot_bonus),

@@ -428,6 +428,7 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                       <th className="py-2.5 px-2.5 text-right text-amber-300">Mini Net P/L</th>
                       <th className="py-2.5 px-2.5 text-right">Top Up</th>
                       <th className="py-2.5 px-2.5 text-right">Withdraw</th>
+                      <th className="py-2.5 px-2.5 text-right text-sky-300">Admin Adjust</th>
                       <th className="py-2.5 px-2.5 text-right">30% Agent Comm</th>
                       <th className="py-2.5 px-2.5 text-right">Weekly Bonus</th>
                       <th className="py-2.5 px-2.5 text-right">Customer Bal</th>
@@ -438,14 +439,14 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                   <tbody className="divide-y divide-slate-800 text-slate-300 font-mono text-[11px]">
                     {loading ? (
                       <tr>
-                        <td colSpan={12} className="py-12 text-center text-slate-500 font-sans">
+                        <td colSpan={13} className="py-12 text-center text-slate-500 font-sans">
                           <RefreshCw className="w-6 h-6 animate-spin mx-auto text-gold-400 mb-2" />
                           Calculating live total financial statement from database...
                         </td>
                       </tr>
                     ) : !data?.reports || data.reports.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="py-12 text-center text-slate-500 font-sans">
+                        <td colSpan={13} className="py-12 text-center text-slate-500 font-sans">
                           No financial records found in date range.
                         </td>
                       </tr>
@@ -470,6 +471,9 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                           </td>
                           <td className="py-2 px-2.5 text-right text-rose-400">
                             {r.withdraw < 0 ? (r.withdraw).toLocaleString() : r.withdraw > 0 ? `-${(r.withdraw).toLocaleString()}` : '-'}
+                          </td>
+                          <td className={`py-2 px-2.5 text-right font-bold ${(r.admin_adjust || 0) > 0 ? 'text-sky-300' : (r.admin_adjust || 0) < 0 ? 'text-rose-400' : 'text-slate-500'}`}>
+                            {(r.admin_adjust || 0) !== 0 ? `${r.admin_adjust > 0 ? '+' : ''}${Number(r.admin_adjust).toLocaleString()}` : '-'}
                           </td>
                           <td className="py-2 px-2.5 text-right text-gold-300">
                             {r.agent_commission < 0 ? (r.agent_commission).toLocaleString() : r.agent_commission > 0 ? `-${(r.agent_commission).toLocaleString()}` : '-'}
@@ -511,6 +515,9 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                         <td className="py-2.5 px-2.5 text-right text-rose-400">
                           {(data.sub_total.withdraw || 0).toLocaleString()}
                         </td>
+                        <td className={`py-2.5 px-2.5 text-right font-bold ${(data.sub_total.admin_adjust || 0) > 0 ? 'text-sky-300' : (data.sub_total.admin_adjust || 0) < 0 ? 'text-rose-400' : 'text-slate-400'}`}>
+                          {(data.sub_total.admin_adjust || 0) !== 0 ? `${data.sub_total.admin_adjust > 0 ? '+' : ''}${Number(data.sub_total.admin_adjust).toLocaleString()}` : '0'}
+                        </td>
                         <td className="py-2.5 px-2.5 text-right text-gold-300 font-bold">
                           {(data.sub_total.agent_commission || 0).toLocaleString()}
                         </td>
@@ -532,7 +539,7 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                 </table>
               )}
 
-              {gameFilter === '4D' && (
+              {selectedGame === '4D' && (
                 /* 4D Dedicated Mini Ledger */
                 <table className="w-full text-left text-xs whitespace-nowrap">
                   <thead className="bg-navy-950/90 text-slate-400 uppercase font-bold tracking-wider border-b border-gold-500/20 text-[11px]">
@@ -613,7 +620,7 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                 </table>
               )}
 
-              {gameFilter === '2D' && (
+              {selectedGame === '2D' && (
                 /* Thai 2D Dedicated Mini Ledger (Morning, Evening, Total) */
                 <table className="w-full text-left text-xs whitespace-nowrap">
                   <thead className="bg-navy-950/90 text-slate-400 uppercase font-bold tracking-wider border-b border-gold-500/20 text-[11px]">
@@ -702,7 +709,7 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                 </table>
               )}
 
-              {gameFilter === '3D' && (
+              {selectedGame === '3D' && (
                 /* Thai 3D Dedicated Mini Ledger */
                 <table className="w-full text-left text-xs whitespace-nowrap">
                   <thead className="bg-navy-950/90 text-slate-400 uppercase font-bold tracking-wider border-b border-gold-500/20 text-[11px]">

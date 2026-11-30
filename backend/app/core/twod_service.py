@@ -19,6 +19,7 @@ logger = logging.getLogger("twod_service")
 logger.setLevel(logging.INFO)
 
 THAISTOCK2D_API_URL = "https://api.thaistock2d.com/live"
+TWODBOSS_API_URL = "https://luke.2dboss.com/api/luke/twod-result-live"
 SET_OFFICIAL_URL = "https://www.set.or.th/en/home"
 
 def fetch_live_twod_from_set_official() -> Optional[Dict[str, str]]:
@@ -60,13 +61,114 @@ def fetch_live_twod_from_set_official() -> Optional[Dict[str, str]]:
         logger.warning(f"Error fetching from set.or.th: {e}")
     return None
 
+def _parse_2dboss_date(raw_date: Optional[str]) -> Optional[str]:
+    """Converts 'DD/MM/YYYY' (or 'YYYY-MM-DD') from 2DBoss API into 'YYYY-MM-DD'."""
+    if not raw_date:
+        return None
+    txt = str(raw_date).strip()
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", txt):
+        return txt
+    m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", txt)
+    if m:
+        return f"{m.group(3)}-{m.group(2).zfill(2)}-{m.group(1).zfill(2)}"
+    return None
+
+
+def fetch_live_twod_from_2dboss(session_type: str = "evening", is_settlement: bool = False) -> Optional[Dict[str, Any]]:
+    """
+    Primary official Myanmar 2D result source (2DBoss consensus feed).
+    Provides finalized 12:01 PM and 04:30 PM SET Index, Market Value, and official 2D result.
+    Strictly verifies date & finalization status when is_settlement=True.
+    """
+    try:
+        proxies = {"http": None, "https": None}
+        resp = requests.get(TWODBOSS_API_URL, proxies=proxies, timeout=8)
+        if resp.status_code != 200:
+            return None
+        payload = resp.json() or {}
+        data = payload.get("data") or {}
+        if not data:
+            return None
+
+        if int(data.get("is_close_day") or 0) == 1:
+            logger.info("Thai Stock Exchange is closed today (2DBoss is_close_day=1).")
+            return {
+                "holiday": True,
+                "holiday_name": "Thai Market Holiday",
+                "source": "2DBoss API (Holiday)"
+            }
+
+        curr = now_mmt()
+        today_str = curr.strftime("%Y-%m-%d")
+        api_date_str = _parse_2dboss_date(data.get("date"))
+
+        if session_type == "morning":
+            raw_res = data.get("result_1200")
+            set_idx = str(data.get("set_1200") or "").strip()
+            val = str(data.get("val_1200") or "").strip()
+            status_flag = str(data.get("status_1200") or "").strip().lower()
+            time_str = str(data.get("time_1200") or "").strip()
+            past_cutoff = curr.hour > 12 or (curr.hour == 12 and curr.minute >= 2)
+        else:
+            raw_res = data.get("result_430")
+            set_idx = str(data.get("set_430") or "").strip()
+            val = str(data.get("val_430") or "").strip()
+            status_flag = str(data.get("status_430") or "").strip().lower()
+            time_str = str(data.get("time_430") or "").strip()
+            past_cutoff = curr.hour > 16 or (curr.hour == 16 and curr.minute >= 32)
+
+        twod_str = ""
+        if raw_res is not None and str(raw_res).strip() not in ("", "--", "None"):
+            twod_str = str(raw_res).strip().zfill(2)
+
+        is_same_day = (api_date_str == today_str)
+        is_valid_nums = (
+            bool(twod_str)
+            and twod_str.isdigit()
+            and len(twod_str) == 2
+            and set_idx not in ("", "--", "0.00")
+            and val not in ("", "--", "0.00")
+        )
+        is_finalized = (
+            is_same_day
+            and (time_str.startswith(today_str) or status_flag == "backend")
+            and is_valid_nums
+            and (not is_settlement or status_flag == "backend" or past_cutoff)
+        )
+
+        if is_finalized:
+            return {
+                "twod": twod_str,
+                "set_index": set_idx,
+                "set_value": val,
+                "source": "2DBoss API (Official)"
+            }
+
+        if is_settlement:
+            return {"unfinalized": True, "source": "2DBoss API (Unfinalized)"}
+
+        # Live monitoring fallback when session not yet finalized
+        live_twod = str(data.get("live") or "").strip().zfill(2)
+        live_set = str(data.get("live_set") or "").strip()
+        live_val = str(data.get("live_val") or "").strip()
+        if live_twod.isdigit() and len(live_twod) == 2 and live_set not in ("", "--", "0.00"):
+            return {
+                "twod": live_twod,
+                "set_index": live_set,
+                "set_value": live_val,
+                "source": "2DBoss API (Live)"
+            }
+    except Exception as e:
+        logger.warning(f"Error fetching from 2DBoss API: {e}")
+    return None
+
+
 def fetch_live_twod_from_api(session_type: str = "evening", is_settlement: bool = False) -> Optional[Dict[str, str]]:
     """
-    Attempts to fetch official Thai Stock 2D results from the primary ThaiStock2D live API.
+    Secondary fallback resolver using ThaiStock2D live API.
     Handles official closing results array (12:01:00 / 12:00:00 / 16:30:00).
-    When is_settlement=True, strictly waits for the official closing tick from the result array.
-    Does NOT fallback to fluctuating live ticks during settlement!
-    Note: '00' is a valid 2D winning number and is explicitly accepted.
+    When is_settlement=True, verifies today's stock_date and settlement grace window (12:02 / 16:32)
+    so fluctuating premature ticks are never locked in.
     """
     try:
         proxies = {"http": None, "https": None}
@@ -82,10 +184,23 @@ def fetch_live_twod_from_api(session_type: str = "evening", is_settlement: bool 
                     "source": "ThaiStock2D API (Holiday)"
                 }
 
+            curr = now_mmt()
+            today_str = curr.strftime("%Y-%m-%d")
+            past_settle_grace = (
+                (curr.hour > 12 or (curr.hour == 12 and curr.minute >= 2))
+                if session_type == "morning"
+                else (curr.hour > 16 or (curr.hour == 16 and curr.minute >= 32))
+            )
+
             results = data.get("result", [])
             target_times = ["12:01:00", "12:00:00"] if session_type == "morning" else ["16:30:00"]
             for r in results:
                 if r.get("open_time") in target_times:
+                    stock_date = str(r.get("stock_date") or "").strip()
+                    if is_settlement and stock_date and stock_date != today_str:
+                        continue
+                    if is_settlement and not past_settle_grace:
+                        continue
                     twod = str(r.get("twod", "")).strip().zfill(2)
                     set_idx = str(r.get("set", "")).strip()
                     val = str(r.get("value", "")).strip()
@@ -123,10 +238,22 @@ def fetch_live_twod_from_api(session_type: str = "evening", is_settlement: bool 
 def get_live_twod_result(session_type: str = "morning", is_settlement: bool = False) -> Optional[Dict[str, str]]:
     """
     Multi-source resolver for Myanmar 2D result:
-    1. Checks ThaiStock2D result array for locked settlement tick (12:01 / 16:30).
-    2. Never falls back to set.or.th on Thai market holidays or while closing tick is unfinalized.
-    3. Only falls back to set.or.th if ThaiStock2D API itself is unreachable AND (not settling OR well after market close).
+    1. Primary: 2DBoss official Myanmar 2D API (consensus SET value + result).
+    2. Fallback: ThaiStock2D API (only if 2DBoss is unreachable).
+    3. Final fallback: set.or.th official HTML (only if both APIs are unreachable & after market close).
+    Never falls back to set.or.th on Thai market holidays or while closing tick is unfinalized.
     """
+    boss_res = fetch_live_twod_from_2dboss(session_type, is_settlement=is_settlement)
+    if boss_res:
+        if boss_res.get("holiday"):
+            logger.info(f"Skipping 2D result fetch due to Thai holiday (2DBoss): {boss_res.get('holiday_name')}")
+            return None
+        if boss_res.get("unfinalized"):
+            logger.info(f"2D {session_type} closing tick not finalized yet on 2DBoss API; waiting.")
+            return None
+        if boss_res.get("twod") and len(boss_res["twod"]) == 2:
+            return boss_res
+
     api_res = fetch_live_twod_from_api(session_type, is_settlement=is_settlement)
     if api_res:
         if api_res.get("holiday"):
@@ -138,7 +265,7 @@ def get_live_twod_result(session_type: str = "morning", is_settlement: bool = Fa
         if api_res.get("twod") and len(api_res["twod"]) == 2:
             return api_res
 
-    # ThaiStock2D API was unreachable (returned None):
+    # Both APIs were unreachable (returned None):
     # For settlement, only fall back to set.or.th after market has definitely closed for that session
     if is_settlement:
         curr = now_mmt()
