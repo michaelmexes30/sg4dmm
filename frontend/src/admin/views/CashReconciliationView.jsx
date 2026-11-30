@@ -155,9 +155,9 @@ export default function CashReconciliationView({ onNotify }) {
       const res = await apiClient.getAdminReconciliationLive();
       setLiveData(res);
       if (res?.live) {
-        setActualKpay(String(res.live.expected_kpay ?? 0));
-        setActualWave(String(res.live.expected_wave ?? 0));
-        setActualBank(String(res.live.expected_bank ?? 0));
+        setActualKpay(String(Math.max(0, Number(res.live.expected_kpay ?? 0))));
+        setActualWave(String(Math.max(0, Number(res.live.expected_wave ?? 0))));
+        setActualBank(String(Math.max(0, Number(res.live.expected_bank ?? 0))));
       }
     } catch (err) {
       onNotify?.(err.message || 'Failed to load reconciliation data', 'error');
@@ -456,79 +456,9 @@ export default function CashReconciliationView({ onNotify }) {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {/* Opening KPay */}
-            <div className="bg-navy-950/90 border border-blue-500/30 rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-black text-blue-300">💙 KBZPay (KPay) Opening</span>
-                <input
-                  ref={openKpayFileRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => handleOcrUpload(e.target.files?.[0], 'kpay', 'opening')}
-                />
-                <button
-                  type="button"
-                  onClick={() => openKpayFileRef.current?.click()}
-                  disabled={ocrLoadingGw === 'opening-kpay'}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 text-xs font-bold cursor-pointer"
-                >
-                  {ocrLoadingGw === 'opening-kpay' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
-                  <span>Screenshot OCR</span>
-                </button>
-              </div>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={openKpayInput}
-                onChange={(e) => setOpenKpayInput(e.target.value)}
-                className="w-full bg-navy-900 border border-blue-500/30 rounded-xl px-3.5 py-2.5 text-base font-mono font-black text-white focus:outline-none focus:border-blue-400"
-                placeholder="0"
-              />
-              {openKpayProofB64 && (
-                <img src={openKpayProofB64} alt="KPay Opening Proof" className="max-h-36 rounded-xl border border-slate-700 object-contain" />
-              )}
-            </div>
-
-            {/* Opening WavePay */}
-            <div className="bg-navy-950/90 border border-amber-500/30 rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-black text-amber-300">💛 WavePay Opening</span>
-                <input
-                  ref={openWaveFileRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => handleOcrUpload(e.target.files?.[0], 'wavepay', 'opening')}
-                />
-                <button
-                  type="button"
-                  onClick={() => openWaveFileRef.current?.click()}
-                  disabled={ocrLoadingGw === 'opening-wavepay'}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold cursor-pointer"
-                >
-                  {ocrLoadingGw === 'opening-wavepay' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
-                  <span>Screenshot OCR</span>
-                </button>
-              </div>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={openWaveInput}
-                onChange={(e) => setOpenWaveInput(e.target.value)}
-                className="w-full bg-navy-900 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-base font-mono font-black text-white focus:outline-none focus:border-amber-400"
-                placeholder="0"
-              />
-              {openWaveProofB64 && (
-                <img src={openWaveProofB64} alt="WavePay Opening Proof" className="max-h-36 rounded-xl border border-slate-700 object-contain" />
-              )}
-            </div>
-
-            {/* Opening Bank */}
-            <div className="bg-navy-950/90 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
+          <div className="space-y-4">
+            {/* Opening Bank (Top Master Treasury) */}
+            <div className="bg-navy-950/90 border border-emerald-500/35 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-black text-emerald-300">🏛️ Bank Account (ဘဏ်) Opening</span>
                 <input
@@ -560,6 +490,78 @@ export default function CashReconciliationView({ onNotify }) {
               {openBankProofB64 && (
                 <img src={openBankProofB64} alt="Bank Opening Proof" className="max-h-36 rounded-xl border border-slate-700 object-contain" />
               )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {/* Opening KPay */}
+              <div className="bg-navy-950/90 border border-blue-500/30 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-black text-blue-300">💙 KBZPay (KPay) Opening</span>
+                  <input
+                    ref={openKpayFileRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleOcrUpload(e.target.files?.[0], 'kpay', 'opening')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => openKpayFileRef.current?.click()}
+                    disabled={ocrLoadingGw === 'opening-kpay'}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 text-xs font-bold cursor-pointer"
+                  >
+                    {ocrLoadingGw === 'opening-kpay' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+                    <span>Screenshot OCR</span>
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={openKpayInput}
+                  onChange={(e) => setOpenKpayInput(e.target.value)}
+                  className="w-full bg-navy-900 border border-blue-500/30 rounded-xl px-3.5 py-2.5 text-base font-mono font-black text-white focus:outline-none focus:border-blue-400"
+                  placeholder="0"
+                />
+                {openKpayProofB64 && (
+                  <img src={openKpayProofB64} alt="KPay Opening Proof" className="max-h-36 rounded-xl border border-slate-700 object-contain" />
+                )}
+              </div>
+
+              {/* Opening WavePay */}
+              <div className="bg-navy-950/90 border border-amber-500/30 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-black text-amber-300">💛 WavePay Opening</span>
+                  <input
+                    ref={openWaveFileRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleOcrUpload(e.target.files?.[0], 'wavepay', 'opening')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => openWaveFileRef.current?.click()}
+                    disabled={ocrLoadingGw === 'opening-wavepay'}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold cursor-pointer"
+                  >
+                    {ocrLoadingGw === 'opening-wavepay' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+                    <span>Screenshot OCR</span>
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={openWaveInput}
+                  onChange={(e) => setOpenWaveInput(e.target.value)}
+                  className="w-full bg-navy-900 border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-base font-mono font-black text-white focus:outline-none focus:border-amber-400"
+                  placeholder="0"
+                />
+                {openWaveProofB64 && (
+                  <img src={openWaveProofB64} alt="WavePay Opening Proof" className="max-h-36 rounded-xl border border-slate-700 object-contain" />
+                )}
+              </div>
             </div>
           </div>
 
@@ -595,8 +597,109 @@ export default function CashReconciliationView({ onNotify }) {
       {/* Case B: Active Baseline Reconciliation Workspace */}
       {hasBaseline && (
         <>
-          {/* KPay, WavePay & Bank 3-Wallet Cards */}
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+          {/* 1. Primary Treasury: Bank Account (Full-Width Above KPay & WavePay) */}
+          <div className="bg-navy-900/90 border border-emerald-500/35 rounded-2xl p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-base font-black text-emerald-300">🏛️ Bank Account (ဘဏ် — Main Treasury)</span>
+              </div>
+              <VarianceBadge variance={varianceBank} />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+              <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs font-mono">
+                <div className="bg-navy-950/90 p-3 rounded-xl border border-slate-800">
+                  <p className="text-[10px] text-slate-400 font-sans">Opening</p>
+                  <p className="font-bold text-white mt-0.5">{Number(live.opening_bank || 0).toLocaleString()}</p>
+                </div>
+                <div className="bg-navy-950/90 p-3 rounded-xl border border-emerald-500/20">
+                  <p className="text-[10px] text-emerald-400 font-sans">+ Deposits</p>
+                  <p className="font-bold text-emerald-300 mt-0.5">+{Number(live.deposits_bank || 0).toLocaleString()}</p>
+                </div>
+                <div className="bg-navy-950/90 p-3 rounded-xl border border-rose-500/20">
+                  <p className="text-[10px] text-rose-400 font-sans">- Withdraws</p>
+                  <p className="font-bold text-rose-300 mt-0.5">-{Number(live.withdrawals_bank || 0).toLocaleString()}</p>
+                </div>
+                <div className="bg-navy-950/90 p-3 rounded-xl border border-sky-500/20">
+                  <p className="text-[10px] text-sky-400 font-sans">+/- Owner Move</p>
+                  <p className="font-bold text-sky-300 mt-0.5">
+                    {fmtSignedMmk((live.owner_in_bank || 0) - (live.owner_out_bank || 0)).replace(' MMK', '')}
+                  </p>
+                </div>
+                <div className="bg-emerald-950/35 p-3 rounded-xl border border-emerald-500/40 col-span-2 sm:col-span-1">
+                  <p className="text-[10px] text-emerald-300 font-sans font-bold">Expected</p>
+                  <p className="font-black text-white mt-0.5">{Number(live.expected_bank || 0).toLocaleString()}</p>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 bg-navy-950/80 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-300">
+                    တကယ်ရှိငွေ (Actual Bank Balance - MMK)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={bankFileRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleOcrUpload(e.target.files?.[0], 'bank', 'main')}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => bankFileRef.current?.click()}
+                      disabled={ocrLoadingGw === 'main-bank'}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-500/40 text-xs font-bold cursor-pointer"
+                    >
+                      {ocrLoadingGw === 'main-bank' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      <span>Screenshot Upload (OCR)</span>
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={actualBank}
+                  onChange={(e) => setActualBank(e.target.value)}
+                  className="w-full bg-navy-900 border border-emerald-500/35 rounded-xl px-3.5 py-2 text-lg font-mono font-black text-white focus:outline-none focus:border-emerald-400"
+                />
+
+                {bankCandidates.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-400">OCR Candidates:</span>
+                    {bankCandidates.map((cand, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActualBank(String(cand))}
+                        className="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 font-mono cursor-pointer"
+                      >
+                        {Number(cand).toLocaleString()}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {bankProofB64 && (
+                  <div className="flex items-center gap-3 pt-1">
+                    <img src={bankProofB64} alt="Bank Proof" className="h-16 rounded-lg border border-slate-700 object-contain" />
+                    <button
+                      type="button"
+                      onClick={() => { setBankProofB64(null); setBankCandidates([]); }}
+                      className="text-xs text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
+                    >
+                      Remove Image
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Payment Wallets: KPay & WavePay Side-by-Side Underneath */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
             {/* KPay Card */}
             <div className="bg-navy-900/90 border border-blue-500/30 rounded-2xl p-5 shadow-xl space-y-4">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -786,105 +889,6 @@ export default function CashReconciliationView({ onNotify }) {
                     <button
                       type="button"
                       onClick={() => { setWaveProofB64(null); setWaveCandidates([]); }}
-                      className="text-xs text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
-                    >
-                      Remove Image
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Bank Card */}
-            <div className="bg-navy-900/90 border border-emerald-500/30 rounded-2xl p-5 shadow-xl space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-base font-black text-emerald-300">🏛️ Bank Account (ဘဏ်)</span>
-                </div>
-                <VarianceBadge variance={varianceBank} />
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs font-mono">
-                <div className="bg-navy-950/90 p-2.5 rounded-xl border border-slate-800">
-                  <p className="text-[10px] text-slate-400 font-sans">Opening</p>
-                  <p className="font-bold text-white mt-0.5">{Number(live.opening_bank || 0).toLocaleString()}</p>
-                </div>
-                <div className="bg-navy-950/90 p-2.5 rounded-xl border border-emerald-500/20">
-                  <p className="text-[10px] text-emerald-400 font-sans">+ Deposits</p>
-                  <p className="font-bold text-emerald-300 mt-0.5">+{Number(live.deposits_bank || 0).toLocaleString()}</p>
-                </div>
-                <div className="bg-navy-950/90 p-2.5 rounded-xl border border-rose-500/20">
-                  <p className="text-[10px] text-rose-400 font-sans">- Withdraws</p>
-                  <p className="font-bold text-rose-300 mt-0.5">-{Number(live.withdrawals_bank || 0).toLocaleString()}</p>
-                </div>
-                <div className="bg-navy-950/90 p-2.5 rounded-xl border border-sky-500/20">
-                  <p className="text-[10px] text-sky-400 font-sans">+/- Owner Move</p>
-                  <p className="font-bold text-sky-300 mt-0.5">
-                    {fmtSignedMmk((live.owner_in_bank || 0) - (live.owner_out_bank || 0)).replace(' MMK', '')}
-                  </p>
-                </div>
-                <div className="bg-emerald-950/35 p-2.5 rounded-xl border border-emerald-500/40 col-span-2 sm:col-span-1">
-                  <p className="text-[10px] text-emerald-300 font-sans font-bold">Expected</p>
-                  <p className="font-black text-white mt-0.5">{Number(live.expected_bank || 0).toLocaleString()}</p>
-                </div>
-              </div>
-
-              <div className="bg-navy-950/80 border border-slate-800 rounded-xl p-3.5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-slate-300">
-                    တကယ်ရှိငွေ (Actual Bank Balance - MMK)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      ref={bankFileRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => handleOcrUpload(e.target.files?.[0], 'bank', 'main')}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => bankFileRef.current?.click()}
-                      disabled={ocrLoadingGw === 'main-bank'}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-500/40 text-xs font-bold cursor-pointer"
-                    >
-                      {ocrLoadingGw === 'main-bank' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                      <span>Screenshot Upload (OCR)</span>
-                    </button>
-                  </div>
-                </div>
-
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={actualBank}
-                  onChange={(e) => setActualBank(e.target.value)}
-                  className="w-full bg-navy-900 border border-emerald-500/35 rounded-xl px-3.5 py-2.5 text-lg font-mono font-black text-white focus:outline-none focus:border-emerald-400"
-                />
-
-                {bankCandidates.length > 1 && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="text-slate-400">OCR Candidates:</span>
-                    {bankCandidates.map((cand, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setActualBank(String(cand))}
-                        className="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 font-mono cursor-pointer"
-                      >
-                        {Number(cand).toLocaleString()}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {bankProofB64 && (
-                  <div className="flex items-center gap-3 pt-1">
-                    <img src={bankProofB64} alt="Bank Proof" className="h-20 rounded-lg border border-slate-700 object-contain" />
-                    <button
-                      type="button"
-                      onClick={() => { setBankProofB64(null); setBankCandidates([]); }}
                       className="text-xs text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
                     >
                       Remove Image
@@ -1328,39 +1332,42 @@ export default function CashReconciliationView({ onNotify }) {
               Staging မှ Production သို့ ပြောင်းလဲစတင်လိုပါက ဤနေရာတွင် KPay / WavePay / Bank အဖွင့်လက်ကျန် (0 သို့မဟုတ် အမှန်တကယ်ငွေ) ထည့်သွင်းပြီး Baseline အသစ် စတင်နိုင်ပါသည်။ (ယခင် Staging မှတ်တမ်းများကို Archive လုပ်ထားပေးပါမည်)
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-blue-300">KPay Opening (MMK)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={openKpayInput}
-                  onChange={(e) => setOpenKpayInput(e.target.value)}
-                  className="w-full bg-navy-950 border border-blue-500/30 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-amber-300">WavePay Opening (MMK)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={openWaveInput}
-                  onChange={(e) => setOpenWaveInput(e.target.value)}
-                  className="w-full bg-navy-950 border border-amber-500/30 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-emerald-300">Bank Opening (MMK)</label>
+                <label className="text-xs font-bold text-emerald-300">🏛️ Bank Opening (MMK)</label>
                 <input
                   type="number"
                   min="0"
                   step="any"
                   value={openBankInput}
                   onChange={(e) => setOpenBankInput(e.target.value)}
-                  className="w-full bg-navy-950 border border-emerald-500/30 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white"
+                  className="w-full bg-navy-950 border border-emerald-500/35 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-blue-300">💙 KPay Opening (MMK)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={openKpayInput}
+                    onChange={(e) => setOpenKpayInput(e.target.value)}
+                    className="w-full bg-navy-950 border border-blue-500/30 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-amber-300">💛 WavePay Opening (MMK)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={openWaveInput}
+                    onChange={(e) => setOpenWaveInput(e.target.value)}
+                    className="w-full bg-navy-950 border border-amber-500/30 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1433,29 +1440,8 @@ export default function CashReconciliationView({ onNotify }) {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
-              <div className="bg-navy-950 border border-blue-500/30 rounded-xl p-3.5 space-y-1.5">
-                <p className="font-sans font-black text-blue-300">💙 KPay Breakdown</p>
-                <p>Opening: {Number(proofModalSnap.opening_kpay || 0).toLocaleString()}</p>
-                <p className="text-emerald-300">+ Deposits: {Number(proofModalSnap.deposits_kpay || 0).toLocaleString()}</p>
-                <p className="text-rose-300">- Withdrawals: {Number(proofModalSnap.withdrawals_kpay || 0).toLocaleString()}</p>
-                <p className="text-sky-300">+/- Owner Move: {fmtSignedMmk((proofModalSnap.owner_in_kpay || 0) - (proofModalSnap.owner_out_kpay || 0))}</p>
-                <p>Expected: <b>{fmtMmk(proofModalSnap.expected_kpay)}</b></p>
-                <p>Actual: <b>{fmtMmk(proofModalSnap.actual_kpay)}</b></p>
-                <p>Variance: <b>{fmtSignedMmk(proofModalSnap.variance_kpay)}</b></p>
-              </div>
-
-              <div className="bg-navy-950 border border-amber-500/30 rounded-xl p-3.5 space-y-1.5">
-                <p className="font-sans font-black text-amber-300">💛 WavePay Breakdown</p>
-                <p>Opening: {Number(proofModalSnap.opening_wave || 0).toLocaleString()}</p>
-                <p className="text-emerald-300">+ Deposits: {Number(proofModalSnap.deposits_wave || 0).toLocaleString()}</p>
-                <p className="text-rose-300">- Withdrawals: {Number(proofModalSnap.withdrawals_wave || 0).toLocaleString()}</p>
-                <p className="text-sky-300">+/- Owner Move: {fmtSignedMmk((proofModalSnap.owner_in_wave || 0) - (proofModalSnap.owner_out_wave || 0))}</p>
-                <p>Expected: <b>{fmtMmk(proofModalSnap.expected_wave)}</b></p>
-                <p>Actual: <b>{fmtMmk(proofModalSnap.actual_wave)}</b></p>
-                <p>Variance: <b>{fmtSignedMmk(proofModalSnap.variance_wave)}</b></p>
-              </div>
-
+            {/* 1. Bank Account (Top Row) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
               <div className="bg-navy-950 border border-emerald-500/30 rounded-xl p-3.5 space-y-1.5">
                 <p className="font-sans font-black text-emerald-300">🏛️ Bank Breakdown</p>
                 <p>Opening: {Number(proofModalSnap.opening_bank || 0).toLocaleString()}</p>
@@ -1466,39 +1452,54 @@ export default function CashReconciliationView({ onNotify }) {
                 <p>Actual: <b>{fmtMmk(proofModalSnap.actual_bank)}</b></p>
                 <p>Variance: <b>{fmtSignedMmk(proofModalSnap.variance_bank)}</b></p>
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-navy-950 border border-slate-800 rounded-xl p-3 space-y-2">
-                <p className="text-xs font-bold text-blue-300 flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5" /> KPay Screenshot Proof
-                </p>
-                {proofModalSnap.kpay_screenshot_b64 ? (
-                  <img src={proofModalSnap.kpay_screenshot_b64} alt="KPay Screenshot" className="w-full max-h-72 object-contain rounded-lg border border-slate-700" />
-                ) : (
-                  <p className="text-xs text-slate-500 py-6 text-center">No screenshot attached</p>
-                )}
-              </div>
 
               <div className="bg-navy-950 border border-slate-800 rounded-xl p-3 space-y-2">
-                <p className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5" /> WavePay Screenshot Proof
-                </p>
-                {proofModalSnap.wave_screenshot_b64 ? (
-                  <img src={proofModalSnap.wave_screenshot_b64} alt="WavePay Screenshot" className="w-full max-h-72 object-contain rounded-lg border border-slate-700" />
-                ) : (
-                  <p className="text-xs text-slate-500 py-6 text-center">No screenshot attached</p>
-                )}
-              </div>
-
-              <div className="bg-navy-950 border border-slate-800 rounded-xl p-3 space-y-2">
-                <p className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                <p className="font-sans text-xs font-bold text-emerald-300 flex items-center gap-1.5">
                   <ImageIcon className="w-3.5 h-3.5" /> Bank Screenshot Proof
                 </p>
                 {proofModalSnap.bank_screenshot_b64 ? (
-                  <img src={proofModalSnap.bank_screenshot_b64} alt="Bank Screenshot" className="w-full max-h-72 object-contain rounded-lg border border-slate-700" />
+                  <img src={proofModalSnap.bank_screenshot_b64} alt="Bank Screenshot" className="w-full max-h-64 object-contain rounded-lg border border-slate-700" />
                 ) : (
-                  <p className="text-xs text-slate-500 py-6 text-center">No screenshot attached</p>
+                  <p className="font-sans text-xs text-slate-500 py-8 text-center">No screenshot attached</p>
+                )}
+              </div>
+            </div>
+
+            {/* 2. KPay & WavePay Underneath */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
+              <div className="bg-navy-950 border border-blue-500/30 rounded-xl p-3.5 space-y-2">
+                <p className="font-sans font-black text-blue-300">💙 KPay Breakdown & Proof</p>
+                <div className="space-y-1">
+                  <p>Opening: {Number(proofModalSnap.opening_kpay || 0).toLocaleString()}</p>
+                  <p className="text-emerald-300">+ Deposits: {Number(proofModalSnap.deposits_kpay || 0).toLocaleString()}</p>
+                  <p className="text-rose-300">- Withdrawals: {Number(proofModalSnap.withdrawals_kpay || 0).toLocaleString()}</p>
+                  <p className="text-sky-300">+/- Owner Move: {fmtSignedMmk((proofModalSnap.owner_in_kpay || 0) - (proofModalSnap.owner_out_kpay || 0))}</p>
+                  <p>Expected: <b>{fmtMmk(proofModalSnap.expected_kpay)}</b></p>
+                  <p>Actual: <b>{fmtMmk(proofModalSnap.actual_kpay)}</b></p>
+                  <p>Variance: <b>{fmtSignedMmk(proofModalSnap.variance_kpay)}</b></p>
+                </div>
+                {proofModalSnap.kpay_screenshot_b64 ? (
+                  <img src={proofModalSnap.kpay_screenshot_b64} alt="KPay Screenshot" className="w-full max-h-64 object-contain rounded-lg border border-slate-700" />
+                ) : (
+                  <p className="font-sans text-xs text-slate-500 py-4 text-center">No KPay screenshot attached</p>
+                )}
+              </div>
+
+              <div className="bg-navy-950 border border-amber-500/30 rounded-xl p-3.5 space-y-2">
+                <p className="font-sans font-black text-amber-300">💛 WavePay Breakdown & Proof</p>
+                <div className="space-y-1">
+                  <p>Opening: {Number(proofModalSnap.opening_wave || 0).toLocaleString()}</p>
+                  <p className="text-emerald-300">+ Deposits: {Number(proofModalSnap.deposits_wave || 0).toLocaleString()}</p>
+                  <p className="text-rose-300">- Withdrawals: {Number(proofModalSnap.withdrawals_wave || 0).toLocaleString()}</p>
+                  <p className="text-sky-300">+/- Owner Move: {fmtSignedMmk((proofModalSnap.owner_in_wave || 0) - (proofModalSnap.owner_out_wave || 0))}</p>
+                  <p>Expected: <b>{fmtMmk(proofModalSnap.expected_wave)}</b></p>
+                  <p>Actual: <b>{fmtMmk(proofModalSnap.actual_wave)}</b></p>
+                  <p>Variance: <b>{fmtSignedMmk(proofModalSnap.variance_wave)}</b></p>
+                </div>
+                {proofModalSnap.wave_screenshot_b64 ? (
+                  <img src={proofModalSnap.wave_screenshot_b64} alt="WavePay Screenshot" className="w-full max-h-64 object-contain rounded-lg border border-slate-700" />
+                ) : (
+                  <p className="font-sans text-xs text-slate-500 py-4 text-center">No WavePay screenshot attached</p>
                 )}
               </div>
             </div>
