@@ -49,6 +49,7 @@ class CashReconciliationSnapshot(Base):
     pending_deposits_amount = Column(Float, default=0.0, nullable=False)
     pending_withdrawals_count = Column(Integer, default=0, nullable=False)
     pending_withdrawals_amount = Column(Float, default=0.0, nullable=False)
+    opex_total = Column(Float, default=0.0, nullable=False)
 
     # Metadata & Baseline Control
     status = Column(String(20), default="BALANCED", nullable=False)  # OPENING | BALANCED | SURPLUS | SHORTAGE
@@ -67,7 +68,8 @@ class OwnerCashMovement(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     movement_type = Column(String(30), nullable=False)  # CAPITAL_IN | PROFIT_OUT | EXPENSE_OUT | TRANSFER_KPAY_TO_WAVE | TRANSFER_WAVE_TO_KPAY
-    gateway = Column(String(20), nullable=False)  # kpay | wavepay | both
+    category = Column(String(40), nullable=True, index=True)  # SALARY_WAGES | SERVER_TECH | MARKETING_ADS | OFFICE_UTILITY | BANK_FEE | OTHER_OPEX
+    gateway = Column(String(20), nullable=False)  # kpay | wavepay | cash_bank | both
     amount = Column(Float, nullable=False)
     notes = Column(Text, nullable=True)
     created_by = Column(String(100), nullable=False, default="Admin")

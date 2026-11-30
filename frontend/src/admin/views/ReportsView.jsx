@@ -377,6 +377,12 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                     -Ks {Math.abs(data?.sub_total?.agent_commission || 0).toLocaleString()}
                   </span>
                 </div>
+                <div>
+                  <span className="text-[11px] text-slate-400 block">Operation Expenses (Opex)</span>
+                  <span className="text-sm font-black font-mono text-orange-400">
+                    -Ks {Math.abs(data?.sub_total?.opex || 0).toLocaleString()}
+                  </span>
+                </div>
                 <span className="hidden sm:inline-block px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-500/30">
                   Live Reconciled
                 </span>
@@ -431,6 +437,7 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                       <th className="py-2.5 px-2.5 text-right text-sky-300">Admin Adjust</th>
                       <th className="py-2.5 px-2.5 text-right">30% Agent Comm</th>
                       <th className="py-2.5 px-2.5 text-right">Weekly Bonus</th>
+                      <th className="py-2.5 px-2.5 text-right text-orange-300">Opex</th>
                       <th className="py-2.5 px-2.5 text-right">Customer Bal</th>
                       <th className="py-2.5 px-2.5 text-right">Net Profit / Loss</th>
                       <th className="py-2.5 px-2.5 text-right">Company Balance</th>
@@ -439,14 +446,14 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                   <tbody className="divide-y divide-slate-800 text-slate-300 font-mono text-[11px]">
                     {loading ? (
                       <tr>
-                        <td colSpan={13} className="py-12 text-center text-slate-500 font-sans">
+                        <td colSpan={14} className="py-12 text-center text-slate-500 font-sans">
                           <RefreshCw className="w-6 h-6 animate-spin mx-auto text-gold-400 mb-2" />
                           Calculating live total financial statement from database...
                         </td>
                       </tr>
                     ) : !data?.reports || data.reports.length === 0 ? (
                       <tr>
-                        <td colSpan={13} className="py-12 text-center text-slate-500 font-sans">
+                        <td colSpan={14} className="py-12 text-center text-slate-500 font-sans">
                           No financial records found in date range.
                         </td>
                       </tr>
@@ -480,6 +487,9 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                           </td>
                           <td className="py-2 px-2.5 text-right text-purple-300">
                             {r.weekly_bonus < 0 ? (r.weekly_bonus).toLocaleString() : r.weekly_bonus > 0 ? `-${(r.weekly_bonus).toLocaleString()}` : '-'}
+                          </td>
+                          <td className="py-2 px-2.5 text-right text-orange-300 font-bold">
+                            {r.opex < 0 ? (r.opex).toLocaleString() : r.opex > 0 ? `-${(r.opex).toLocaleString()}` : '-'}
                           </td>
                           <td className="py-2 px-2.5 text-right font-bold text-slate-300">
                             {(r.customer_balance || 0).toLocaleString()}
@@ -523,6 +533,9 @@ export default function ReportsView({ onNotify, gameFilter = 'ALL', initialTab =
                         </td>
                         <td className="py-2.5 px-2.5 text-right text-purple-300 font-bold">
                           {(data.sub_total.weekly_bonus || 0).toLocaleString()}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right text-orange-300 font-bold">
+                          {(data.sub_total.opex || 0).toLocaleString()}
                         </td>
                         <td className="py-2.5 px-2.5 text-right text-slate-300">
                           {(data.sub_total.customer_balance || 0).toLocaleString()}

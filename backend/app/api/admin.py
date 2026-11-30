@@ -18,6 +18,7 @@ from app.models.ledger import FinancialLedger, LedgerEntryType, DailyLedgerSumma
 from app.models.bonus import WeeklyBonus
 from app.models.settings import SystemSetting, ApplicationRelease
 from app.models.mini_game import MiniGameBet, MiniGameDailyStatement
+from app.models.reconciliation import OwnerCashMovement
 from app.core.security import get_current_admin, get_current_user, hash_password
 from app.core.bonus_engine import (
     calculate_and_distribute_weekly_bonus,
@@ -1647,6 +1648,14 @@ def calculate_company_monthly_net_profit(db: Session, ym: Optional[str] = None) 
         WeeklyBonus.credited_at < end_dt_excl
     ).scalar() or 0.0
 
+    # Operation Expenses (Wages/Salary, Server, Marketing, Office/Rent, Bank Fees, Other) in month
+    tot_opex = db.query(func.coalesce(func.sum(OwnerCashMovement.amount), 0.0)).filter(
+        OwnerCashMovement.movement_type == "EXPENSE_OUT",
+        OwnerCashMovement.is_archived == False,
+        OwnerCashMovement.created_at_mmt >= start_dt,
+        OwnerCashMovement.created_at_mmt < end_dt_excl
+    ).scalar() or 0.0
+
     # Pending manual review counts for Admin Sidebar badges
     pending_deposits_count = db.query(func.count(Transaction.id)).filter(
         Transaction.tx_type == TransactionType.DEPOSIT,
@@ -1657,8 +1666,8 @@ def calculate_company_monthly_net_profit(db: Session, ym: Optional[str] = None) 
         Transaction.status == TransactionStatus.MANUAL_REVIEW
     ).scalar() or 0
 
-    # Net Profit formula: (Total Bets - Payout - 30% Commission - 10% Bonus) + Mini-Games Net P/L
-    net_profit = (float(tot_bets) - float(tot_payout) - float(tot_comm) - float(tot_bonus)) + float(tot_mini_net)
+    # Net Profit formula: (Total Bets - Payout - 30% Commission - 10% Bonus - Operation Expenses) + Mini-Games Net P/L
+    net_profit = (float(tot_bets) - float(tot_payout) - float(tot_comm) - float(tot_bonus) - float(tot_opex)) + float(tot_mini_net)
 
     return {
         "company_balance": net_profit,
@@ -1669,6 +1678,7 @@ def calculate_company_monthly_net_profit(db: Session, ym: Optional[str] = None) 
         "mini_game_net": float(tot_mini_net),
         "total_commission": float(tot_comm),
         "total_bonus": float(tot_bonus),
+        "total_opex": float(tot_opex),
         "pending_deposits_count": int(pending_deposits_count),
         "pending_withdrawals_count": int(pending_withdrawals_count),
     }
@@ -3809,6 +3819,25 @@ def get_reports_financial(
             dates_query.add(ds)
             admin_adjust_map[ds] = float(r.amt or 0.0)
 
+    # 7c. Operation Expenses (EXPENSE_OUT from OwnerCashMovement) grouped by MMT date
+    opex_q = db.query(
+        func.date(OwnerCashMovement.created_at_mmt).label("d"),
+        func.coalesce(func.sum(OwnerCashMovement.amount), 0.0).label("amt")
+    ).filter(
+        OwnerCashMovement.movement_type == "EXPENSE_OUT",
+        OwnerCashMovement.is_archived == False
+    )
+    if dt_from:
+        opex_q = opex_q.filter(OwnerCashMovement.created_at_mmt >= dt_from)
+    if dt_to_excl:
+        opex_q = opex_q.filter(OwnerCashMovement.created_at_mmt < dt_to_excl)
+    opex_map = {}
+    for r in opex_q.group_by(func.date(OwnerCashMovement.created_at_mmt)).all():
+        if r.d:
+            ds = str(r.d)
+            dates_query.add(ds)
+            opex_map[ds] = float(r.amt or 0.0)
+
     sorted_dates = sorted(list(dates_query), reverse=True)
     if from_date:
         sorted_dates = [d for d in sorted_dates if d >= from_date]
@@ -3826,6 +3855,7 @@ def get_reports_financial(
     tot_payout = 0.0
     tot_commission = 0.0
     tot_bonus = 0.0
+    tot_opex = 0.0
     tot_profit = 0.0
     tot_mini_stake = 0.0
     tot_mini_payout = 0.0
@@ -3847,6 +3877,7 @@ def get_reports_financial(
         d_admin_adjust = admin_adjust_map.get(d_str, 0.0)
         d_comm = comm_map.get(d_str, 0.0)
         d_bonus = bonus_map.get(d_str, 0.0)
+        d_opex = opex_map.get(d_str, 0.0)
 
         d_bet_total = d_bet_4d + d_bet_2d + d_bet_3d
         d_payout_4d = payout_4d_map.get(d_str, 0.0)
@@ -3887,9 +3918,9 @@ def get_reports_financial(
             d_bet = d_bet_total
             d_payout = d_payout_total
             d_active_tickets = d_tickets_4d + d_tickets_2d + d_tickets_3d
-            d_profit = (d_bet_total - d_payout_total - d_comm - d_bonus) + d_mini_net
+            d_profit = (d_bet_total - d_payout_total - d_comm - d_bonus - d_opex) + d_mini_net
             d_company_bal = d_profit
-            if d_bet == 0 and d_topup == 0 and d_withdraw == 0 and d_admin_adjust == 0 and d_payout == 0 and d_comm == 0 and d_bonus == 0 and d_mini_stake == 0 and d_mini_payout == 0:
+            if d_bet == 0 and d_topup == 0 and d_withdraw == 0 and d_admin_adjust == 0 and d_payout == 0 and d_comm == 0 and d_bonus == 0 and d_opex == 0 and d_mini_stake == 0 and d_mini_payout == 0:
                 continue
 
         tot_4d_bet += d_bet
@@ -3899,6 +3930,7 @@ def get_reports_financial(
         tot_payout += d_payout
         tot_commission += d_comm
         tot_bonus += d_bonus
+        tot_opex += d_opex
         tot_profit += d_profit
         tot_mini_stake += d_mini_stake
         tot_mini_payout += d_mini_payout
@@ -3926,6 +3958,7 @@ def get_reports_financial(
             "admin_adjust": float(d_admin_adjust),
             "agent_commission": -float(d_comm) if d_comm > 0 else 0.0,
             "weekly_bonus": -float(d_bonus) if d_bonus > 0 else 0.0,
+            "opex": -float(d_opex) if d_opex > 0 else 0.0,
             "cash_back": -(float(d_comm) + float(d_bonus)),
             "mini_game_stake": float(d_mini_stake),
             "mini_game_payout": -float(d_mini_payout) if d_mini_payout > 0 else 0.0,
@@ -3947,6 +3980,7 @@ def get_reports_financial(
             "four_d_payout": -float(tot_payout),
             "agent_commission": -float(tot_commission),
             "weekly_bonus": -float(tot_bonus),
+            "opex": -float(tot_opex),
             "cash_back": -(float(tot_commission) + float(tot_bonus)),
             "mini_game_stake": float(tot_mini_stake),
             "mini_game_payout": -float(tot_mini_payout),

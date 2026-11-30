@@ -290,6 +290,9 @@ def notify_reconciliation_summary(db: Session, snapshot) -> bool:
         p_wd_amt = float(getattr(snapshot, "pending_withdrawals_amount", 0.0) or 0.0)
 
         extra_lines = []
+        opex_tot = float(getattr(snapshot, "opex_total", 0.0) or 0.0)
+        if opex_tot >= 1.0:
+            extra_lines.append(f"💼 <b>Operation Expenses (လည်ပတ်စရိတ်):</b> -{opex_tot:,.0f} MMK")
         if abs(adj_net) >= 1.0:
             extra_lines.append(f"⚠️ <b>ကာလအတွင်း Admin Adjust:</b> {adj_net:+,.0f} MMK")
         if p_dep_cnt > 0 or p_wd_cnt > 0:

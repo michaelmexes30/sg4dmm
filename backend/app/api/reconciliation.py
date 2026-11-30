@@ -23,6 +23,14 @@ VALID_MOVEMENT_TYPES = {
     "TRANSFER_KPAY_TO_WAVE",
     "TRANSFER_WAVE_TO_KPAY",
 }
+VALID_OPEX_CATEGORIES = {
+    "SALARY_WAGES",
+    "SERVER_TECH",
+    "MARKETING_ADS",
+    "OFFICE_UTILITY",
+    "BANK_FEE",
+    "OTHER_OPEX",
+}
 VALID_PERIOD_TYPES = {"DAILY", "WEEKLY", "SHIFT"}
 MAX_B64_LENGTH = 450_000
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
@@ -51,6 +59,7 @@ class CreateSnapshotRequest(BaseModel):
 
 class CreateMovementRequest(BaseModel):
     movement_type: str
+    category: Optional[str] = None
     gateway: str = "kpay"
     amount: float = Field(..., gt=0.0)
     notes: Optional[str] = ""
@@ -122,6 +131,7 @@ def _serialize_snapshot(snap: CashReconciliationSnapshot, include_screenshots: b
         "pending_deposits_amount": float(snap.pending_deposits_amount or 0.0),
         "pending_withdrawals_count": int(snap.pending_withdrawals_count or 0),
         "pending_withdrawals_amount": float(snap.pending_withdrawals_amount or 0.0),
+        "opex_total": float(snap.opex_total or 0.0),
         "status": snap.status,
         "notes": snap.notes or "",
         "created_by": snap.created_by,
@@ -137,6 +147,7 @@ def _serialize_movement(mv: OwnerCashMovement) -> Dict[str, Any]:
     return {
         "id": mv.id,
         "movement_type": mv.movement_type,
+        "category": mv.category,
         "gateway": mv.gateway,
         "amount": float(mv.amount or 0.0),
         "notes": mv.notes or "",
@@ -229,6 +240,38 @@ def _compute_live_period(
             owner_out_wave += amt
             owner_in_kpay += amt
 
+    opex_period_by_category: Dict[str, float] = {k: 0.0 for k in VALID_OPEX_CATEGORIES}
+    opex_period_total = 0.0
+    for mv in open_movements:
+        if str(mv.movement_type or "").upper() == "EXPENSE_OUT":
+            amt = float(mv.amount or 0.0)
+            cat = str(mv.category or "OTHER_OPEX").upper()
+            if cat not in opex_period_by_category:
+                cat = "OTHER_OPEX"
+            opex_period_by_category[cat] = round(opex_period_by_category[cat] + amt, 2)
+            opex_period_total = round(opex_period_total + amt, 2)
+
+    month_start = period_end_mmt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    month_opex_rows = (
+        db.query(OwnerCashMovement)
+        .filter(
+            OwnerCashMovement.movement_type == "EXPENSE_OUT",
+            OwnerCashMovement.is_archived == False,
+            OwnerCashMovement.created_at_mmt >= month_start,
+            OwnerCashMovement.created_at_mmt <= period_end_mmt,
+        )
+        .all()
+    )
+    opex_month_by_category: Dict[str, float] = {k: 0.0 for k in VALID_OPEX_CATEGORIES}
+    opex_month_total = 0.0
+    for mv in month_opex_rows:
+        amt = float(mv.amount or 0.0)
+        cat = str(mv.category or "OTHER_OPEX").upper()
+        if cat not in opex_month_by_category:
+            cat = "OTHER_OPEX"
+        opex_month_by_category[cat] = round(opex_month_by_category[cat] + amt, 2)
+        opex_month_total = round(opex_month_total + amt, 2)
+
     expected_kpay = round(
         float(opening_kpay) + deposits_kpay - withdrawals_kpay + owner_in_kpay - owner_out_kpay,
         2,
@@ -301,6 +344,10 @@ def _compute_live_period(
             "pending_deposits_amount": float(p_dep_row[1] or 0.0) if p_dep_row else 0.0,
             "pending_withdrawals_count": int(p_wd_row[0] or 0) if p_wd_row else 0,
             "pending_withdrawals_amount": float(p_wd_row[1] or 0.0) if p_wd_row else 0.0,
+            "opex_period_total": round(opex_period_total, 2),
+            "opex_period_by_category": opex_period_by_category,
+            "opex_month_total": round(opex_month_total, 2),
+            "opex_month_by_category": opex_month_by_category,
         },
         "open_movements": [_serialize_movement(m) for m in open_movements],
         "admin_adjust_items": admin_adjust_items,
@@ -582,6 +629,7 @@ def create_reconciliation_snapshot(
         pending_deposits_amount=live["pending_deposits_amount"],
         pending_withdrawals_count=live["pending_withdrawals_count"],
         pending_withdrawals_amount=live["pending_withdrawals_amount"],
+        opex_total=live["opex_period_total"],
         status=status,
         notes=(req.notes or "").strip(),
         created_by=_admin_display_name(admin_user),
@@ -613,13 +661,22 @@ def create_owner_cash_movement(
         raise HTTPException(status_code=400, detail="Invalid owner cash movement_type.")
 
     gw = str(req.gateway or "").strip().lower()
+    cat = None
     if mtype in ("TRANSFER_KPAY_TO_WAVE", "TRANSFER_WAVE_TO_KPAY"):
         gw = "both"
+    elif mtype == "EXPENSE_OUT":
+        if gw not in ("kpay", "wavepay", "cash_bank"):
+            raise HTTPException(status_code=400, detail="gateway for EXPENSE_OUT must be 'kpay', 'wavepay', or 'cash_bank'.")
+        raw_cat = str(req.category or "").strip().upper()
+        cat = raw_cat if raw_cat else "OTHER_OPEX"
+        if cat not in VALID_OPEX_CATEGORIES:
+            raise HTTPException(status_code=400, detail="Invalid OPEX category.")
     elif gw not in ("kpay", "wavepay"):
         raise HTTPException(status_code=400, detail="gateway must be 'kpay' or 'wavepay'.")
 
     mv = OwnerCashMovement(
         movement_type=mtype,
+        category=cat,
         gateway=gw,
         amount=round(float(req.amount), 2),
         notes=(req.notes or "").strip(),

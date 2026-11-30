@@ -25,9 +25,18 @@ import { apiClient } from '../../api/client';
 const MOVEMENT_TYPE_LABELS = {
   CAPITAL_IN: { label: 'Capital In (အရင်းထည့်)', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', sign: '+' },
   PROFIT_OUT: { label: 'Profit Out (အမြတ်ထုတ်)', badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40', sign: '-' },
-  EXPENSE_OUT: { label: 'Expense Out (အသုံးစရိတ်)', badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40', sign: '-' },
+  EXPENSE_OUT: { label: 'Operation Expense (လည်ပတ်စရိတ် / လစာ)', badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40', sign: '-' },
   TRANSFER_KPAY_TO_WAVE: { label: 'KPay → WavePay (အကောင့်ပြောင်း)', badge: 'bg-sky-500/20 text-sky-300 border-sky-500/40', sign: '⇄' },
   TRANSFER_WAVE_TO_KPAY: { label: 'WavePay → KPay (အကောင့်ပြောင်း)', badge: 'bg-purple-500/20 text-purple-300 border-purple-500/40', sign: '⇄' },
+};
+
+const OPEX_CATEGORIES = {
+  SALARY_WAGES: { label: 'Wages / Salary (ဝန်ထမ်းလစာ)', short: 'Wages/Salary', badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
+  SERVER_TECH: { label: 'Server / Hosting / Internet', short: 'Server/Tech', badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' },
+  MARKETING_ADS: { label: 'Marketing / Ads (ကြော်ငြာ)', short: 'Marketing/Ads', badge: 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40' },
+  OFFICE_UTILITY: { label: 'Office / Rent / Utilities', short: 'Office/Rent', badge: 'bg-orange-500/20 text-orange-300 border-orange-500/40' },
+  BANK_FEE: { label: 'Bank / Transfer Fees', short: 'Bank Fee', badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
+  OTHER_OPEX: { label: 'Other Operation Expense', short: 'Other Opex', badge: 'bg-slate-600/30 text-slate-300 border-slate-500/40' },
 };
 
 const fmtMmk = (val) => `${Number(val || 0).toLocaleString()} MMK`;
@@ -100,6 +109,7 @@ export default function CashReconciliationView({ onNotify }) {
 
   // Owner Cash Movement form state
   const [mvType, setMvType] = useState('CAPITAL_IN');
+  const [mvCategory, setMvCategory] = useState('SALARY_WAGES');
   const [mvGateway, setMvGateway] = useState('kpay');
   const [mvAmount, setMvAmount] = useState('');
   const [mvNotes, setMvNotes] = useState('');
@@ -279,6 +289,7 @@ export default function CashReconciliationView({ onNotify }) {
       setAddingMv(true);
       await apiClient.addAdminOwnerCashMovement({
         movement_type: mvType,
+        category: mvType === 'EXPENSE_OUT' ? mvCategory : null,
         gateway: effectiveGw,
         amount: amt,
         notes: mvNotes,
@@ -847,20 +858,53 @@ export default function CashReconciliationView({ onNotify }) {
             </div>
           </div>
 
-          {/* Owner Cash Movements Card */}
+          {/* Operation Expenses Breakdown + Owner Cash Movements Card */}
           <div className="bg-navy-900/90 border border-gold-500/20 rounded-2xl p-5 shadow-xl space-y-4">
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
-              <ArrowRightLeft className="w-4 h-4 text-sky-400" />
-              <h3 className="text-sm font-black text-white uppercase tracking-wider">
-                Owner Cash Movements (အရင်းထည့် / အမြတ်ထုတ် / KPay ↔ WavePay လွှဲပြောင်းမှု)
-              </h3>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <ArrowRightLeft className="w-4 h-4 text-sky-400" />
+                <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                  Owner Cash Movements & Operation Expenses (လစာ / လည်ပတ်စရိတ် / အရင်းအမြတ်)
+                </h3>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <span className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/35 font-bold">
+                  Period OPEX: {fmtMmk(live.opex_period_total || 0)}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-orange-500/15 text-orange-300 border border-orange-500/35 font-bold">
+                  This Month OPEX: {fmtMmk(live.opex_month_total || 0)}
+                </span>
+              </div>
+            </div>
+
+            {/* Monthly Operation Expenses Category Breakdown */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {Object.entries(OPEX_CATEGORIES).map(([catKey, catMeta]) => {
+                const mAmt = Number((live.opex_month_by_category || {})[catKey] || 0);
+                return (
+                  <div key={catKey} className="bg-navy-950/90 border border-slate-800 rounded-xl p-2.5">
+                    <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold border ${catMeta.badge}`}>
+                      {catMeta.short}
+                    </span>
+                    <p className="font-mono text-xs font-black text-white mt-1.5">
+                      {mAmt.toLocaleString()} MMK
+                    </p>
+                  </div>
+                );
+              })}
             </div>
 
             <form onSubmit={handleAddMovement} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-              <div className="md:col-span-4">
+              <div className={mvType === 'EXPENSE_OUT' ? 'md:col-span-3' : 'md:col-span-4'}>
                 <select
                   value={mvType}
-                  onChange={(e) => setMvType(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setMvType(next);
+                    if (next !== 'EXPENSE_OUT' && mvGateway === 'cash_bank') {
+                      setMvGateway('kpay');
+                    }
+                  }}
                   className="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-sky-400"
                 >
                   {Object.entries(MOVEMENT_TYPE_LABELS).map(([k, v]) => (
@@ -868,6 +912,20 @@ export default function CashReconciliationView({ onNotify }) {
                   ))}
                 </select>
               </div>
+
+              {mvType === 'EXPENSE_OUT' && (
+                <div className="md:col-span-2">
+                  <select
+                    value={mvCategory}
+                    onChange={(e) => setMvCategory(e.target.value)}
+                    className="w-full bg-navy-950 border border-rose-500/40 rounded-xl px-3 py-2 text-xs font-bold text-rose-200 focus:outline-none focus:border-rose-400"
+                  >
+                    {Object.entries(OPEX_CATEGORIES).map(([k, v]) => (
+                      <option key={k} value={k}>{v.label}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="md:col-span-2">
                 <select
@@ -882,6 +940,9 @@ export default function CashReconciliationView({ onNotify }) {
                     <>
                       <option value="kpay">KPay</option>
                       <option value="wavepay">WavePay</option>
+                      {mvType === 'EXPENSE_OUT' && (
+                        <option value="cash_bank">Cash / Bank (ပြင်ပငွေ)</option>
+                      )}
                     </>
                   )}
                 </select>
@@ -899,12 +960,12 @@ export default function CashReconciliationView({ onNotify }) {
                 />
               </div>
 
-              <div className="md:col-span-3">
+              <div className={mvType === 'EXPENSE_OUT' ? 'md:col-span-2' : 'md:col-span-3'}>
                 <input
                   type="text"
                   value={mvNotes}
                   onChange={(e) => setMvNotes(e.target.value)}
-                  placeholder="အကြောင်းရင်း (Notes)..."
+                  placeholder={mvType === 'EXPENSE_OUT' ? 'ဥပမာ - Staff Nov Salary...' : 'အကြောင်းရင်း (Notes)...'}
                   className="w-full bg-navy-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400"
                 />
               </div>
@@ -928,6 +989,7 @@ export default function CashReconciliationView({ onNotify }) {
                     <tr>
                       <th className="py-2.5 px-3">Time (MMT)</th>
                       <th className="py-2.5 px-3">Type</th>
+                      <th className="py-2.5 px-3">Category</th>
                       <th className="py-2.5 px-3">Gateway</th>
                       <th className="py-2.5 px-3 text-right">Amount</th>
                       <th className="py-2.5 px-3">Notes</th>
@@ -938,6 +1000,7 @@ export default function CashReconciliationView({ onNotify }) {
                   <tbody className="divide-y divide-slate-800 text-slate-300">
                     {liveData.open_movements.map((mv) => {
                       const meta = MOVEMENT_TYPE_LABELS[mv.movement_type] || { label: mv.movement_type, badge: 'bg-slate-700 text-slate-300' };
+                      const catMeta = mv.category ? (OPEX_CATEGORIES[mv.category] || { short: mv.category, badge: 'bg-slate-700 text-slate-300 border-slate-600' }) : null;
                       return (
                         <tr key={mv.id} className="hover:bg-navy-800/40">
                           <td className="py-2 px-3 font-mono text-[11px] text-slate-400">{fmtMmtDateTime(mv.created_at_mmt)}</td>
@@ -945,6 +1008,15 @@ export default function CashReconciliationView({ onNotify }) {
                             <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${meta.badge}`}>
                               {meta.label}
                             </span>
+                          </td>
+                          <td className="py-2 px-3">
+                            {catMeta ? (
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${catMeta.badge}`}>
+                                {catMeta.short}
+                              </span>
+                            ) : (
+                              <span className="text-slate-500">-</span>
+                            )}
                           </td>
                           <td className="py-2 px-3 font-mono uppercase font-bold text-slate-200">{mv.gateway}</td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-white">{fmtMmk(mv.amount)}</td>

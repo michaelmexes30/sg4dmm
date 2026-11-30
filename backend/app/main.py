@@ -154,6 +154,7 @@ async def lifespan(app: FastAPI):
                         pending_deposits_amount FLOAT NOT NULL DEFAULT 0.0,
                         pending_withdrawals_count INTEGER NOT NULL DEFAULT 0,
                         pending_withdrawals_amount FLOAT NOT NULL DEFAULT 0.0,
+                        opex_total FLOAT NOT NULL DEFAULT 0.0,
                         status VARCHAR(20) NOT NULL DEFAULT 'BALANCED',
                         notes TEXT,
                         created_by VARCHAR(100) NOT NULL DEFAULT 'Admin',
@@ -164,6 +165,7 @@ async def lifespan(app: FastAPI):
                     """CREATE TABLE IF NOT EXISTS owner_cash_movements (
                         id SERIAL PRIMARY KEY,
                         movement_type VARCHAR(30) NOT NULL,
+                        category VARCHAR(40),
                         gateway VARCHAR(20) NOT NULL,
                         amount FLOAT NOT NULL,
                         notes TEXT,
@@ -173,6 +175,9 @@ async def lifespan(app: FastAPI):
                     )""",
                     "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_created_at ON owner_cash_movements (created_at_mmt)",
                     "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_archived ON owner_cash_movements (is_archived)",
+                    "ALTER TABLE owner_cash_movements ADD COLUMN IF NOT EXISTS category VARCHAR(40)",
+                    "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_category ON owner_cash_movements (category)",
+                    "ALTER TABLE cash_reconciliation_snapshots ADD COLUMN IF NOT EXISTS opex_total FLOAT NOT NULL DEFAULT 0.0",
                 ]
                 settings_cols_pg = [
                     ("agent_tier1_turnover", "FLOAT DEFAULT 0.0"),
@@ -264,6 +269,7 @@ async def lifespan(app: FastAPI):
                         pending_deposits_amount FLOAT NOT NULL DEFAULT 0.0,
                         pending_withdrawals_count INTEGER NOT NULL DEFAULT 0,
                         pending_withdrawals_amount FLOAT NOT NULL DEFAULT 0.0,
+                        opex_total FLOAT NOT NULL DEFAULT 0.0,
                         status VARCHAR(20) NOT NULL DEFAULT 'BALANCED',
                         notes TEXT,
                         created_by VARCHAR(100) NOT NULL DEFAULT 'Admin',
@@ -274,6 +280,7 @@ async def lifespan(app: FastAPI):
                     """CREATE TABLE IF NOT EXISTS owner_cash_movements (
                         id SERIAL PRIMARY KEY,
                         movement_type VARCHAR(30) NOT NULL,
+                        category VARCHAR(40),
                         gateway VARCHAR(20) NOT NULL,
                         amount FLOAT NOT NULL,
                         notes TEXT,
@@ -283,6 +290,9 @@ async def lifespan(app: FastAPI):
                     )""",
                     "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_created_at ON owner_cash_movements (created_at_mmt)",
                     "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_archived ON owner_cash_movements (is_archived)",
+                    "ALTER TABLE owner_cash_movements ADD COLUMN category VARCHAR(40)",
+                    "CREATE INDEX IF NOT EXISTS ix_owner_cash_mov_category ON owner_cash_movements (category)",
+                    "ALTER TABLE cash_reconciliation_snapshots ADD COLUMN opex_total FLOAT DEFAULT 0.0",
                 ]
                 for ddl in sqlite_ddls:
                     try:
