@@ -337,6 +337,7 @@ def settle_twod_draw_internal(
     total_payout = 0.0
     total_staked_pending = 0.0
     winners_count = 0
+    real_winners_list = []
     today_str = settle_time.strftime("%Y-%m-%d")
 
     for slip in slips:
@@ -403,6 +404,7 @@ def settle_twod_draw_internal(
                 db.add(win_ledger)
 
                 session_name = "မနက်ပိုင်း" if draw.session == "morning" else "ညနေပိုင်း"
+                session_label = "Morning (12:01 PM)" if draw.session == "morning" else "Evening (04:30 PM)"
                 notif = Notification(
                     user_id=player.id,
                     title="🎉 ဂုဏ်ယူပါသည်! 2D ထီပေါက်ပါသည်",
@@ -411,6 +413,24 @@ def settle_twod_draw_internal(
                     is_read=False
                 )
                 db.add(notif)
+
+                if not player.is_simulated:
+                    from app.seeds.seed_fake_users import build_real_2d_3d_winner_entry
+                    real_winners_list.append(
+                        build_real_2d_3d_winner_entry(
+                            player=player,
+                            winning_number=clean_win,
+                            stake_amount=slip.total_stake,
+                            payout_amount=slip_payout,
+                            multiplier=payout_multiplier,
+                            prize_tier="2D Straight",
+                            prize_tier_mm="၂ လုံးတည့်ပေါက်",
+                            draw_date=draw.draw_date,
+                            game_type="2D",
+                            session=draw.session,
+                            session_label=session_label,
+                        )
+                    )
         else:
             slip.status = BetSlipStatus.LOST
             slip.total_payout = 0.0
@@ -439,6 +459,12 @@ def settle_twod_draw_internal(
                 net_profit=-total_payout,
                 updated_at_mmt=settle_time
             ))
+
+    try:
+        from app.seeds.seed_fake_users import attach_winners_to_2d_draw
+        attach_winners_to_2d_draw(db, draw, payout_multiplier=payout_multiplier, precomputed_real_winners=real_winners_list)
+    except Exception as w_ex:
+        logger.warning(f"Notice generating 2D winners showcase for draw #{draw.id}: {w_ex}")
 
     db.commit()
 

@@ -333,6 +333,7 @@ def settle_threed_draw_internal(
 
     setting = db.query(SystemSetting).first()
     straight_payout = float(getattr(setting, "threed_straight_payout", 700.0) or 700.0)
+    tote_payout = float(getattr(setting, "threed_tote_payout", 10.0) or 10.0)
 
     settle_time = now_mmt()
     draw.winning_number = clean_win
@@ -350,6 +351,7 @@ def settle_threed_draw_internal(
     total_payout = 0.0
     total_staked_pending = 0.0
     winners_count = 0
+    real_winners_list = []
     today_str = settle_time.strftime("%Y-%m-%d")
 
     for slip in slips:
@@ -438,6 +440,23 @@ def settle_threed_draw_internal(
                     is_read=False
                 )
                 db.add(notif)
+
+                if not player.is_simulated:
+                    from app.seeds.seed_fake_users import build_real_2d_3d_winner_entry
+                    real_winners_list.append(
+                        build_real_2d_3d_winner_entry(
+                            player=player,
+                            winning_number=clean_win,
+                            stake_amount=slip.total_stake,
+                            payout_amount=slip_payout,
+                            multiplier=straight_payout,
+                            prize_tier="3D Straight",
+                            prize_tier_mm="၃ လုံးတည့်ပေါက်",
+                            draw_date=draw.draw_date,
+                            game_type="3D",
+                            thai_first_prize=draw.thai_first_prize,
+                        )
+                    )
         else:
             slip.status = BetSlipStatus.LOST
             slip.total_payout = 0.0
@@ -480,6 +499,18 @@ def settle_threed_draw_internal(
             )
             db.add(next_draw)
             logger.info(f"Auto-generated next upcoming 3D draw: {next_date}")
+
+    try:
+        from app.seeds.seed_fake_users import attach_winners_to_3d_draw
+        attach_winners_to_3d_draw(
+            db,
+            draw,
+            straight_payout=straight_payout,
+            tote_payout=tote_payout,
+            precomputed_real_winners=real_winners_list,
+        )
+    except Exception as w_ex:
+        logger.warning(f"Notice generating 3D winners showcase for draw #{draw.id}: {w_ex}")
 
     db.commit()
 

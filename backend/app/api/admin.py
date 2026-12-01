@@ -3429,7 +3429,11 @@ def update_app_user_profile(
         m_name = mask_name(display_name)
         m_phone = mask_phone(u.phone)
 
-        draws_with_winners = db.query(LotteryDraw).filter(LotteryDraw.winners_json.isnot(None)).all()
+        draws_with_winners = (
+            db.query(LotteryDraw).filter(LotteryDraw.winners_json.isnot(None)).all()
+            + db.query(TwoDDraw).filter(TwoDDraw.winners_json.isnot(None)).all()
+            + db.query(ThreeDDraw).filter(ThreeDDraw.winners_json.isnot(None)).all()
+        )
         for d in draws_with_winners:
             try:
                 winners = json.loads(d.winners_json)

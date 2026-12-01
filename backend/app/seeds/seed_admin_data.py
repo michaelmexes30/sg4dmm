@@ -175,48 +175,6 @@ def seed_admin_and_system_data():
             )
             db.add(ar)
 
-    # 4. Pending & Historical Withdrawals matching Screenshot 3, 4, 5
-    # e.g. Phone 09444012884, May, Kpay, Daw May War Soe, Amount 8,000, Pending / Success
-    sample_withdraw_user = db.query(User).filter(User.phone == "09444012884").first()
-    if not sample_withdraw_user:
-        sample_withdraw_user = User(
-            username="may44",
-            nickname="May",
-            full_name="Daw May War Soe",
-            phone="09444012884",
-            hashed_password=default_pw,
-            role=UserRole.USER,
-            balance=10000.0,
-            is_active=True,
-            is_verified=True
-        )
-        db.add(sample_withdraw_user)
-        db.flush()
-
-    # Create a pending withdrawal for testing modal approval
-    existing_pending = db.query(Transaction).filter(
-        Transaction.user_id == sample_withdraw_user.id,
-        Transaction.tx_type == TransactionType.WITHDRAWAL,
-        Transaction.status == TransactionStatus.MANUAL_REVIEW
-    ).first()
-    if not existing_pending:
-        tx_pending = Transaction(
-            user_id=sample_withdraw_user.id,
-            tx_type=TransactionType.WITHDRAWAL,
-            gateway="kpay",
-            transaction_id="WD2297",
-            receiver_id="09444012884",
-            amount=8000.0,
-            status=TransactionStatus.MANUAL_REVIEW,
-            tx_timestamp_mmt=now_mmt(),
-            submission_timestamp_mmt=now_mmt(),
-            is_time_valid=True,
-            is_receiver_valid=True,
-            verification_notes="KPay Account: Daw May War Soe (09444012884)",
-            created_at=now_mmt()
-        )
-        db.add(tx_pending)
-
     # 5. Broadcast Announcement from Screenshot 16
     existing_notif = db.query(Notification).filter(Notification.category == "Announcement").first()
     if not existing_notif:

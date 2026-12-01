@@ -121,6 +121,8 @@ async def lifespan(app: FastAPI):
                     "ALTER TABLE financial_ledger ALTER COLUMN reference_type TYPE VARCHAR(100)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_twod_draws_date_session ON twod_draws (draw_date, session)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_threed_draws_date ON threed_draws (draw_date)",
+                    "ALTER TABLE twod_draws ADD COLUMN IF NOT EXISTS winners_json TEXT DEFAULT '[]'",
+                    "ALTER TABLE threed_draws ADD COLUMN IF NOT EXISTS winners_json TEXT DEFAULT '[]'",
                     """CREATE TABLE IF NOT EXISTS cash_reconciliation_snapshots (
                         id SERIAL PRIMARY KEY,
                         period_type VARCHAR(20) NOT NULL DEFAULT 'DAILY',
@@ -254,6 +256,8 @@ async def lifespan(app: FastAPI):
                     "CREATE INDEX IF NOT EXISTS ix_bet_slips_game_draw_status ON bet_slips (game_type, draw_id, status)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_twod_draws_date_session ON twod_draws (draw_date, session)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_threed_draws_date ON threed_draws (draw_date)",
+                    "ALTER TABLE twod_draws ADD COLUMN IF NOT EXISTS winners_json TEXT DEFAULT '[]'",
+                    "ALTER TABLE threed_draws ADD COLUMN IF NOT EXISTS winners_json TEXT DEFAULT '[]'",
                     """CREATE TABLE IF NOT EXISTS cash_reconciliation_snapshots (
                         id SERIAL PRIMARY KEY,
                         period_type VARCHAR(20) NOT NULL DEFAULT 'DAILY',
@@ -329,6 +333,8 @@ async def lifespan(app: FastAPI):
                     "ALTER TABLE cash_reconciliation_snapshots ADD COLUMN actual_bank FLOAT DEFAULT 0.0",
                     "ALTER TABLE cash_reconciliation_snapshots ADD COLUMN variance_bank FLOAT DEFAULT 0.0",
                     "ALTER TABLE cash_reconciliation_snapshots ADD COLUMN bank_screenshot_b64 TEXT",
+                    "ALTER TABLE twod_draws ADD COLUMN winners_json TEXT DEFAULT '[]'",
+                    "ALTER TABLE threed_draws ADD COLUMN winners_json TEXT DEFAULT '[]'",
                 ]
                 for ddl in sqlite_ddls:
                     try:

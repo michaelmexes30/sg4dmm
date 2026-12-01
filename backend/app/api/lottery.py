@@ -401,13 +401,25 @@ def get_2d_active_draw(db: Session = Depends(get_db)):
 
 @router.get("/2d/results")
 def get_2d_results(limit: int = 20, db: Session = Depends(get_db)):
-    """Returns settled Thai 2D results from Thai Stock Exchange (SET)."""
+    """Returns settled Thai 2D results from Thai Stock Exchange (SET) with winners showcase."""
     from app.api.admin import ensure_twod_draws_exist
+    from app.seeds.seed_fake_users import attach_winners_to_2d_draw
     ensure_twod_draws_exist(db)
 
+    setting = db.query(SystemSetting).first()
+    payout_mult = float(setting.twod_payout_multiplier) if getattr(setting, "twod_payout_multiplier", None) is not None else 80.0
+
     draws = db.query(TwoDDraw).filter(TwoDDraw.status == "SETTLED").order_by(TwoDDraw.draw_date.desc(), TwoDDraw.id.desc()).limit(limit).all()
-    return [
-        {
+    did_backfill = False
+    results = []
+    for d in draws:
+        winners = d.winners
+        if not winners and d.winning_number:
+            winners = attach_winners_to_2d_draw(db, d, payout_multiplier=payout_mult)
+            if winners:
+                did_backfill = True
+        display_payout = sum(w.get("payout_amount", 0) for w in winners)
+        results.append({
             "id": d.id,
             "draw_date": d.draw_date,
             "session": d.session,
@@ -416,10 +428,14 @@ def get_2d_results(limit: int = 20, db: Session = Depends(get_db)):
             "set_index": d.set_index,
             "set_value": d.set_value,
             "winning_number": d.winning_number,
-            "status": d.status
-        }
-        for d in draws
-    ]
+            "status": d.status,
+            "winners": winners,
+            "total_winners_count": len(winners),
+            "display_payout": display_payout,
+        })
+    if did_backfill:
+        db.commit()
+    return results
 
 # =========================================================================
 # THAI 3D LOTTERY PUBLIC PLAYER ENDPOINTS
@@ -470,19 +486,36 @@ def get_3d_active_draw(db: Session = Depends(get_db)):
 
 @router.get("/3d/results")
 def get_3d_results(limit: int = 15, db: Session = Depends(get_db)):
-    """Returns settled Thai 3D lottery results (Thai 1st prize & last 3 digits)."""
+    """Returns settled Thai 3D lottery results (Thai 1st prize & last 3 digits) with winners showcase."""
     from app.api.admin import ensure_threed_draws_exist
+    from app.seeds.seed_fake_users import attach_winners_to_3d_draw
     ensure_threed_draws_exist(db)
 
+    setting = db.query(SystemSetting).first()
+    straight_payout = float(getattr(setting, "threed_straight_payout", 700.0) or 700.0)
+    tote_payout = float(getattr(setting, "threed_tote_payout", 10.0) or 10.0)
+
     draws = db.query(ThreeDDraw).filter(ThreeDDraw.status == "SETTLED").order_by(ThreeDDraw.draw_date.desc(), ThreeDDraw.id.desc()).limit(limit).all()
-    return [
-        {
+    did_backfill = False
+    results = []
+    for d in draws:
+        winners = d.winners
+        if not winners and d.winning_number:
+            winners = attach_winners_to_3d_draw(db, d, straight_payout=straight_payout, tote_payout=tote_payout)
+            if winners:
+                did_backfill = True
+        display_payout = sum(w.get("payout_amount", 0) for w in winners)
+        results.append({
             "id": d.id,
             "draw_date": d.draw_date,
             "draw_time_mmt": d.draw_time_mmt,
             "thai_first_prize": d.thai_first_prize,
             "winning_number": d.winning_number,
-            "status": d.status
-        }
-        for d in draws
-    ]
+            "status": d.status,
+            "winners": winners,
+            "total_winners_count": len(winners),
+            "display_payout": display_payout,
+        })
+    if did_backfill:
+        db.commit()
+    return results

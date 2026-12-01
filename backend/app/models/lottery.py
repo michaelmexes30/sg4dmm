@@ -96,9 +96,10 @@ class TwoDDraw(Base):
     set_value = Column(String(30), nullable=True) # e.g. "45,210.85"
     winning_number = Column(String(2), nullable=True) # e.g. "25"
     
-    # Closed numbers
+    # Closed numbers & Public winners showcase
     closed_numbers_json = Column(Text, default="[]")
-    
+    winners_json = Column(Text, default="[]")
+
     total_staked = Column(Float, default=0.0)
     total_payout = Column(Float, default=0.0)
     settled_at = Column(DateTime, nullable=True)
@@ -108,6 +109,13 @@ class TwoDDraw(Base):
     def closed_numbers(self):
         try:
             return json.loads(self.closed_numbers_json) if self.closed_numbers_json else []
+        except Exception:
+            return []
+
+    @property
+    def winners(self):
+        try:
+            return json.loads(self.winners_json) if self.winners_json else []
         except Exception:
             return []
 
@@ -127,9 +135,10 @@ class ThreeDDraw(Base):
     thai_first_prize = Column(String(10), nullable=True) # e.g. "471782"
     winning_number = Column(String(3), nullable=True) # e.g. "782"
     
-    # Closed numbers
+    # Closed numbers & Public winners showcase
     closed_numbers_json = Column(Text, default="[]")
-    
+    winners_json = Column(Text, default="[]")
+
     total_staked = Column(Float, default=0.0)
     total_payout = Column(Float, default=0.0)
     settled_at = Column(DateTime, nullable=True)
@@ -139,6 +148,13 @@ class ThreeDDraw(Base):
     def closed_numbers(self):
         try:
             return json.loads(self.closed_numbers_json) if self.closed_numbers_json else []
+        except Exception:
+            return []
+
+    @property
+    def winners(self):
+        try:
+            return json.loads(self.winners_json) if self.winners_json else []
         except Exception:
             return []
 

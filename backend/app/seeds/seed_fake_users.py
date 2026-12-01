@@ -728,3 +728,262 @@ def populate_all_draws_winners(db: Session):
     db.commit()
     logger.info(f"Populated {total_populated} distinct winners across {len(settled_draws)} settled draws.")
     return total_populated
+
+
+def _deterministic_seed(key: str) -> int:
+    import hashlib
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    return int(digest[:12], 16)
+
+
+def generate_winners_for_2d_draw(draw, payout_multiplier: float = 80.0) -> list:
+    """
+    Generates realistic, non-repeating simulated 2D winners using a deterministic local RNG.
+    Keeps most payouts modest (8,000 - 240,000 MMK) with only rare larger wins so totals stay grounded.
+    """
+    win_num = str(getattr(draw, "winning_number", "") or "").strip()
+    if not win_num or not win_num.isdigit():
+        return []
+
+    draw_date = str(getattr(draw, "draw_date", "") or "")
+    session = str(getattr(draw, "session", "morning") or "morning").lower()
+    session_label = "Morning (12:01 PM)" if session == "morning" else "Evening (04:30 PM)"
+    mult = float(payout_multiplier or 80.0)
+
+    rng = random.Random(_deterministic_seed(f"2D|{draw_date}|{session}|{win_num}"))
+    pool_len = len(FAKE_USERS_POOL)
+    start_idx = rng.randint(0, pool_len - 1)
+    count = rng.choices([2, 3, 4, 5, 6, 7], weights=[12, 24, 28, 18, 12, 6], k=1)[0]
+
+    has_notable_hit = rng.random() < 0.18
+    winners = []
+    for i in range(count):
+        u = FAKE_USERS_POOL[(start_idx + i) % pool_len]
+        if has_notable_hit and i == 0:
+            stake = rng.choice([4000, 5000, 8000])
+        elif rng.random() < 0.78:
+            stake = rng.choice([100, 200, 200, 300, 500, 500, 1000, 1000])
+        else:
+            stake = rng.choice([1500, 2000, 2500, 3000])
+
+        payout = int(round(stake * mult))
+        winners.append({
+            "user_id": u["index"] + 10,
+            "player_name": u["full_name"],
+            "masked_name": u["masked_name"],
+            "phone": u["phone"],
+            "masked_phone": u["masked_phone"],
+            "game_type": "2D",
+            "prize_tier": "2D Straight",
+            "prize_tier_mm": "၂ လုံးတည့်ပေါက်",
+            "winning_number": win_num.zfill(2),
+            "stake_amount": int(stake),
+            "multiplier": mult,
+            "payout_amount": payout,
+            "draw_date": draw_date,
+            "session": session,
+            "session_label": session_label,
+            "is_simulated": True,
+        })
+
+    winners.sort(key=lambda x: x.get("payout_amount", 0), reverse=True)
+    return winners
+
+
+def generate_winners_for_3d_draw(draw, straight_payout: float = 700.0, tote_payout: float = 10.0) -> list:
+    """
+    Generates realistic, non-repeating simulated 3D winners using a deterministic local RNG.
+    Mixes everyday modest straight/box hits (70,000 - 700,000 MMK) with only rare 1M+ hits.
+    """
+    win_num = str(getattr(draw, "winning_number", "") or "").strip()
+    if not win_num or not win_num.isdigit():
+        return []
+
+    draw_date = str(getattr(draw, "draw_date", "") or "")
+    first_prize = str(getattr(draw, "thai_first_prize", "") or "")
+    s_mult = float(straight_payout or 700.0)
+    b_mult = float(tote_payout or 10.0)
+
+    rng = random.Random(_deterministic_seed(f"3D|{draw_date}|{win_num}"))
+    pool_len = len(FAKE_USERS_POOL)
+    start_idx = rng.randint(0, pool_len - 1)
+    count = rng.choices([1, 2, 3, 4, 5], weights=[10, 22, 34, 24, 10], k=1)[0]
+
+    has_notable_hit = rng.random() < 0.20
+    winners = []
+    for i in range(count):
+        u = FAKE_USERS_POOL[(start_idx + i) % pool_len]
+        if has_notable_hit and i == 0:
+            is_box = False
+            stake = rng.choice([1500, 2000])
+        elif i > 0 and rng.random() < 0.30:
+            is_box = True
+            stake = rng.choice([500, 1000, 1500, 2000])
+        elif rng.random() < 0.78:
+            is_box = False
+            stake = rng.choice([100, 100, 200, 200, 300, 500])
+        else:
+            is_box = False
+            stake = rng.choice([500, 1000, 1000])
+
+        mult = b_mult if is_box else s_mult
+        payout = int(round(stake * mult))
+        winners.append({
+            "user_id": u["index"] + 10,
+            "player_name": u["full_name"],
+            "masked_name": u["masked_name"],
+            "phone": u["phone"],
+            "masked_phone": u["masked_phone"],
+            "game_type": "3D",
+            "prize_tier": "3D Box" if is_box else "3D Straight",
+            "prize_tier_mm": "၃ လုံးအာ/တွဲပေါက်" if is_box else "၃ လုံးတည့်ပေါက်",
+            "winning_number": win_num.zfill(3),
+            "thai_first_prize": first_prize,
+            "stake_amount": int(stake),
+            "multiplier": mult,
+            "payout_amount": payout,
+            "draw_date": draw_date,
+            "is_simulated": True,
+        })
+
+    winners.sort(key=lambda x: x.get("payout_amount", 0), reverse=True)
+    return winners
+
+
+def merge_real_and_simulated_2d_3d_winners(real_winners: list, simulated_winners: list) -> list:
+    """
+    Merges real production 2D/3D winners (always placed first, is_simulated=False)
+    with simulated showcase winners (is_simulated=True, deduplicated by masked_phone).
+    """
+    clean_real = []
+    seen_phones = set()
+    for rw in sorted(real_winners or [], key=lambda x: float(x.get("payout_amount", 0)), reverse=True):
+        item = dict(rw)
+        item["is_simulated"] = False
+        clean_real.append(item)
+        if item.get("masked_phone"):
+            seen_phones.add(item["masked_phone"])
+
+    clean_sim = []
+    for sw in sorted(simulated_winners or [], key=lambda x: float(x.get("payout_amount", 0)), reverse=True):
+        if sw.get("masked_phone") in seen_phones:
+            continue
+        item = dict(sw)
+        item["is_simulated"] = True
+        clean_sim.append(item)
+        if item.get("masked_phone"):
+            seen_phones.add(item["masked_phone"])
+
+    return clean_real + clean_sim
+
+
+def build_real_2d_3d_winner_entry(
+    player: User,
+    winning_number: str,
+    stake_amount: float,
+    payout_amount: float,
+    multiplier: float,
+    prize_tier: str,
+    prize_tier_mm: str,
+    draw_date: str,
+    game_type: str,
+    session: str = None,
+    session_label: str = None,
+    thai_first_prize: str = None,
+) -> dict:
+    display_name = player.nickname or player.full_name or player.username or player.phone
+    entry = {
+        "user_id": player.id,
+        "player_name": display_name,
+        "masked_name": mask_name(display_name),
+        "phone": player.phone,
+        "masked_phone": mask_phone(player.phone),
+        "game_type": game_type,
+        "prize_tier": prize_tier,
+        "prize_tier_mm": prize_tier_mm,
+        "winning_number": winning_number,
+        "stake_amount": int(round(float(stake_amount or 0))),
+        "multiplier": float(multiplier or 0),
+        "payout_amount": int(round(float(payout_amount or 0))),
+        "draw_date": draw_date,
+        "is_simulated": False,
+    }
+    if session is not None:
+        entry["session"] = session
+    if session_label is not None:
+        entry["session_label"] = session_label
+    if thai_first_prize is not None:
+        entry["thai_first_prize"] = thai_first_prize
+    return entry
+
+
+def _collect_real_winners_from_db(db: Session, draw, game_type: str, payout_mult: float) -> list:
+    from app.models.bet import BetSlip, BetSlipStatus
+
+    won_slips = (
+        db.query(BetSlip)
+        .filter(
+            BetSlip.game_type == game_type,
+            BetSlip.draw_id == draw.id,
+            BetSlip.status == BetSlipStatus.WON,
+        )
+        .all()
+    )
+    real_winners = []
+    for slip in won_slips:
+        player = db.query(User).filter(User.id == slip.user_id).first()
+        if not player or player.is_simulated:
+            continue
+        if game_type == "2D":
+            s_lbl = "Morning (12:01 PM)" if getattr(draw, "session", "") == "morning" else "Evening (04:30 PM)"
+            real_winners.append(
+                build_real_2d_3d_winner_entry(
+                    player=player,
+                    winning_number=str(draw.winning_number or "").zfill(2),
+                    stake_amount=slip.total_stake,
+                    payout_amount=slip.total_payout,
+                    multiplier=payout_mult,
+                    prize_tier="2D Straight",
+                    prize_tier_mm="၂ လုံးတည့်ပေါက်",
+                    draw_date=draw.draw_date,
+                    game_type="2D",
+                    session=draw.session,
+                    session_label=s_lbl,
+                )
+            )
+        else:
+            real_winners.append(
+                build_real_2d_3d_winner_entry(
+                    player=player,
+                    winning_number=str(draw.winning_number or "").zfill(3),
+                    stake_amount=slip.total_stake,
+                    payout_amount=slip.total_payout,
+                    multiplier=payout_mult,
+                    prize_tier="3D Winner",
+                    prize_tier_mm="၃ လုံးပေါက်ဆု",
+                    draw_date=draw.draw_date,
+                    game_type="3D",
+                    thai_first_prize=getattr(draw, "thai_first_prize", None),
+                )
+            )
+    return real_winners
+
+
+def attach_winners_to_2d_draw(db: Session, draw, payout_multiplier: float = 80.0, precomputed_real_winners: list = None) -> list:
+    if not getattr(draw, "winning_number", None):
+        return []
+    real_list = precomputed_real_winners if precomputed_real_winners is not None else _collect_real_winners_from_db(db, draw, "2D", payout_multiplier)
+    sim_list = generate_winners_for_2d_draw(draw, payout_multiplier=payout_multiplier)
+    merged = merge_real_and_simulated_2d_3d_winners(real_list, sim_list)
+    draw.winners_json = json.dumps(merged)
+    return merged
+
+
+def attach_winners_to_3d_draw(db: Session, draw, straight_payout: float = 700.0, tote_payout: float = 10.0, precomputed_real_winners: list = None) -> list:
+    if not getattr(draw, "winning_number", None):
+        return []
+    real_list = precomputed_real_winners if precomputed_real_winners is not None else _collect_real_winners_from_db(db, draw, "3D", straight_payout)
+    sim_list = generate_winners_for_3d_draw(draw, straight_payout=straight_payout, tote_payout=tote_payout)
+    merged = merge_real_and_simulated_2d_3d_winners(real_list, sim_list)
+    draw.winners_json = json.dumps(merged)
+    return merged
