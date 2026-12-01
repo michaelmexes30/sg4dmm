@@ -19,9 +19,12 @@ logger = logging.getLogger("threed_service")
 logger.setLevel(logging.INFO)
 
 SANOOK_LOTTO_URL = "https://news.sanook.com/lotto/"
+SANOOK_DIRECT_CHECK_URL = "https://news.sanook.com/lotto/check/{ddmmyyyy_be}/"
 MTHAI_LOTTO_URL = "https://lotto.mthai.com"
 GLO_OFFICIAL_URL = "https://www.glo.or.th/home-page"
 GLO_REWARD_NEWS_URL = "https://www.glo.or.th/mission/reward-news"
+GLO_LATEST_API_URL = "https://www.glo.or.th/api/lottery/getLatestLottery"
+GLO_AWARD_API_URL = "https://www.glo.or.th/api/lottery/getLotteryAward"
 
 THAI_MONTHS = {
     'มกราคม': '01', 'กุมภาพันธ์': '02', 'มีนาคม': '03', 'เมษายน': '04',
@@ -83,7 +86,7 @@ def _extract_thai_date_and_prize_from_text(clean_text: str) -> Optional[Dict[str
     Safely pairs Thai draw date and 6-digit 1st Prize (รางวัลที่ 1) only when they appear
     within a tight 300-character proximity window on visible DOM text (prevents mismatched dates/prizes).
     """
-    prize_match = re.search(r'รางวัลที่\s*1[^\d]{0,80}(\d{6})', clean_text)
+    prize_match = re.search(r'รางวัลที่\s*1\b.{0,80}?(?<!\d)(\d{6})(?!\d)', clean_text)
     if not prize_match:
         return None
     first_prize = prize_match.group(1)
@@ -106,13 +109,51 @@ def _extract_thai_date_and_prize_from_text(clean_text: str) -> Optional[Dict[str
     }
 
 
+def fetch_live_threed_from_sanook_direct(draw_date_str: str) -> Optional[Dict[str, Any]]:
+    """
+    Scrapes the dedicated Sanook per-draw page (news.sanook.com/lotto/check/{dd}{mm}{yyyy_be}/),
+    which publishes immediately around 15:30 MMT before the main index updates.
+    Strictly verifies extracted draw_date == draw_date_str before returning.
+    """
+    try:
+        from bs4 import BeautifulSoup
+        dt = datetime.strptime(str(draw_date_str).strip(), "%Y-%m-%d")
+        ddmmyyyy_be = f"{dt.day:02d}{dt.month:02d}{dt.year + 543}"
+        url = SANOOK_DIRECT_CHECK_URL.format(ddmmyyyy_be=ddmmyyyy_be)
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'th,en-US;q=0.9,en;q=0.8',
+        }
+        resp = requests.get(url, headers=headers, timeout=8)
+        if resp.status_code != 200:
+            return None
+        soup = BeautifulSoup(resp.text, 'html.parser')
+        for tag in soup(["script", "style", "noscript"]):
+            tag.decompose()
+        text = soup.get_text(' | ', strip=True)
+        parsed = _extract_thai_date_and_prize_from_text(text)
+        if (
+            parsed
+            and parsed.get("draw_date") == draw_date_str
+            and len(str(parsed.get("thai_first_prize") or "")) == 6
+            and str(parsed["thai_first_prize"]).isdigit()
+        ):
+            parsed["source"] = "Sanook Direct Check (Official GLO)"
+            logger.info(f"Fetched verified 3D draw {draw_date_str} from Sanook Direct Check: {parsed['winning_number']}")
+            return parsed
+    except Exception as e:
+        logger.warning(f"Notice fetching Sanook direct check for {draw_date_str}: {e}")
+    return None
+
+
 def fetch_live_threed_from_mthai() -> List[Dict[str, Any]]:
     """Fallback scraper from MThai lotto using stripped visible DOM text & proximity pairing."""
     results = []
     try:
         from bs4 import BeautifulSoup
         headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
-        resp = requests.get(MTHAI_LOTTO_URL, headers=headers, timeout=10)
+        resp = requests.get(MTHAI_LOTTO_URL, headers=headers, timeout=5)
         if resp.status_code == 200:
             soup = BeautifulSoup(resp.text, 'html.parser')
             for tag in soup(["script", "style", "noscript"]):
@@ -126,84 +167,130 @@ def fetch_live_threed_from_mthai() -> List[Dict[str, Any]]:
         logger.warning(f"Error fetching 3D from MThai: {e}")
     return results
 
-def fetch_live_threed_from_glo() -> List[Dict[str, Any]]:
-    """
-    Attempts to scrape official results directly from The Government Lottery Office (GLO) of Thailand
-    using BeautifulSoup visible DOM text & proximity pairing (never raw HTML re.DOTALL).
-    """
-    results = []
+
+def _parse_glo_api_response(payload: Any, fallback_date: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Safely extracts draw_date and 6-digit 1st prize from GLO Official JSON API payloads."""
     try:
-        from bs4 import BeautifulSoup
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'Referer': 'https://www.glo.or.th/'
-        }
-        for target_url in [GLO_OFFICIAL_URL, GLO_REWARD_NEWS_URL]:
-            try:
-                resp = requests.get(target_url, headers=headers, timeout=6)
-                if resp.status_code == 200:
-                    soup = BeautifulSoup(resp.text, 'html.parser')
-                    for tag in soup(["script", "style", "noscript"]):
-                        tag.decompose()
-                    text = soup.get_text(' | ', strip=True)
-                    parsed = _extract_thai_date_and_prize_from_text(text)
-                    if parsed:
-                        parsed["source"] = "GLO (Official Government Portal)"
-                        results.append(parsed)
-                        break
-            except Exception:
-                continue
-        if results:
-            logger.info(f"Successfully fetched {len(results)} Thai 3D results directly from GLO.")
+        if not isinstance(payload, dict):
+            return None
+        resp = payload.get("response")
+        if not isinstance(resp, dict):
+            return None
+        draw_date = str(resp.get("date") or fallback_date or "").strip()
+        if not re.match(r'^\d{4}-\d{2}-\d{2}$', draw_date):
+            return None
+        first_numbers = (resp.get("data") or {}).get("first", {}).get("number") or []
+        if not first_numbers or not isinstance(first_numbers, list):
+            return None
+        first_prize = str((first_numbers[0] or {}).get("value") or "").strip()
+        if len(first_prize) == 6 and first_prize.isdigit():
+            return {
+                "draw_date": draw_date,
+                "thai_first_prize": first_prize,
+                "winning_number": first_prize[-3:],
+                "source": "GLO Official JSON API",
+            }
     except Exception as e:
-        logger.warning(f"Notice fetching 3D from GLO official: {e}")
+        logger.warning(f"Error parsing GLO JSON payload: {e}")
+    return None
+
+
+def fetch_live_threed_from_glo(target_dates: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+    """
+    Fetches official results directly from The Government Lottery Office (GLO) JSON APIs
+    (getLatestLottery + getLotteryAward for specific due draw dates).
+    """
+    results: List[Dict[str, Any]] = []
+    seen_dates = set()
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'application/json, text/plain, */*',
+        'Referer': 'https://www.glo.or.th/',
+        'Origin': 'https://www.glo.or.th',
+    }
+    try:
+        resp = requests.post(GLO_LATEST_API_URL, headers=headers, json={}, timeout=6)
+        if resp.status_code == 200:
+            parsed = _parse_glo_api_response(resp.json())
+            if parsed and parsed["draw_date"] not in seen_dates:
+                seen_dates.add(parsed["draw_date"])
+                results.append(parsed)
+    except Exception as e:
+        logger.warning(f"Notice fetching GLO getLatestLottery: {e}")
+
+    for d_str in (target_dates or []):
+        if not d_str or d_str in seen_dates:
+            continue
+        try:
+            dt = datetime.strptime(str(d_str).strip(), "%Y-%m-%d")
+            payload = {"date": f"{dt.day:02d}", "month": f"{dt.month:02d}", "year": str(dt.year)}
+            resp = requests.post(GLO_AWARD_API_URL, headers=headers, json=payload, timeout=6)
+            if resp.status_code == 200:
+                parsed = _parse_glo_api_response(resp.json(), fallback_date=d_str)
+                if parsed and parsed["draw_date"] not in seen_dates:
+                    seen_dates.add(parsed["draw_date"])
+                    results.append(parsed)
+        except Exception as e:
+            logger.warning(f"Notice fetching GLO getLotteryAward for {d_str}: {e}")
+
+    if results:
+        logger.info(f"Successfully fetched {len(results)} Thai 3D results from GLO Official JSON API.")
     return results
 
-def get_latest_threed_results() -> List[Dict[str, Any]]:
+
+def get_latest_threed_results(target_dates: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     """
     Multi-source failover scraper:
-    1. GLO Official Portal (https://www.glo.or.th)
-    2. MThai High-Speed Flash Ticker (https://lotto.mthai.com)
-    3. Sanook GLO Syndicated Media Feed (https://news.sanook.com/lotto/)
-    Merges all feeds so if any server fails or is 503-overloaded, the system never stalls.
+    1. GLO Official JSON API (getLatestLottery + getLotteryAward)
+    2. Sanook Direct Per-Draw Check (news.sanook.com/lotto/check/{dd}{mm}{yyyy_be}/)
+    3. Sanook GLO Syndicated Archive (https://news.sanook.com/lotto/)
+    4. MThai Fallback Ticker (only if still missing due dates or empty)
     """
     results_map: Dict[str, Dict[str, Any]] = {}
+    check_dates = list(dict.fromkeys([d for d in (target_dates or []) if d]))
+    if target_dates is None:
+        today = now_mmt()
+        if today.day in (1, 2, 16, 17):
+            check_dates.append(today.strftime("%Y-%m-%d"))
 
-    # Source 1: GLO Official Portal
+    # Source 1: GLO Official JSON API
     try:
-        glo_res = fetch_live_threed_from_glo()
+        glo_res = fetch_live_threed_from_glo(target_dates=check_dates)
         for r in glo_res:
-            if r.get("draw_date"):
+            if r.get("draw_date") and r.get("winning_number"):
                 results_map[r["draw_date"]] = r
     except Exception as e:
         logger.warning(f"Notice fetching from GLO: {e}")
 
-    # Source 2: MThai Real-Time Ticker (fastest on draw moments)
-    try:
-        mthai_res = fetch_live_threed_from_mthai()
-        for r in mthai_res:
-            d_date = r.get("draw_date")
-            if d_date:
-                if d_date not in results_map or not results_map[d_date].get("winning_number"):
-                    results_map[d_date] = r
-                else:
-                    results_map[d_date]["thai_first_prize"] = r.get("thai_first_prize") or results_map[d_date].get("thai_first_prize")
-                    results_map[d_date]["winning_number"] = r.get("winning_number") or results_map[d_date].get("winning_number")
-    except Exception as e:
-        logger.warning(f"Error fetching from MThai: {e}")
+    # Source 2: Sanook Direct Per-Draw Page (publishes immediately at 15:30 MMT)
+    for d_str in check_dates:
+        if d_str not in results_map or not results_map[d_str].get("winning_number"):
+            direct_res = fetch_live_threed_from_sanook_direct(d_str)
+            if direct_res and direct_res.get("draw_date") and direct_res.get("winning_number"):
+                results_map[direct_res["draw_date"]] = direct_res
 
-    # Source 3: Sanook GLO Syndicated Archive
+    # Source 3: Sanook Index Archive (historical / backfill)
     try:
         sanook_res = fetch_live_threed_from_sanook()
         for r in sanook_res:
             d_date = r.get("draw_date")
-            if d_date and (d_date not in results_map or not results_map[d_date].get("winning_number")):
+            if d_date and r.get("winning_number") and (d_date not in results_map or not results_map[d_date].get("winning_number")):
                 results_map[d_date] = r
     except Exception as e:
         logger.warning(f"Error fetching from Sanook: {e}")
 
-    # Return all merged results sorted by date descending (newest first)
+    # Source 4: MThai Real-Time Fallback (only if empty or a target date is still unresolved)
+    missing_due = [d for d in check_dates if d not in results_map or not results_map[d].get("winning_number")]
+    if not results_map or missing_due:
+        try:
+            mthai_res = fetch_live_threed_from_mthai()
+            for r in mthai_res:
+                d_date = r.get("draw_date")
+                if d_date and r.get("winning_number") and (d_date not in results_map or not results_map[d_date].get("winning_number")):
+                    results_map[d_date] = r
+        except Exception as e:
+            logger.warning(f"Error fetching from MThai: {e}")
+
     merged = sorted(results_map.values(), key=lambda x: x.get("draw_date", ""), reverse=True)
     return merged
 
@@ -420,18 +507,21 @@ def poll_and_settle_3d_job():
     current_time = now_mmt()
     db = SessionLocal()
     try:
-        # Fetch live lottery results first
-        scraped_results = get_latest_threed_results()
+        # Pending draws include both OPEN and CLOSED (since cutoff at 2:30 PM marks them CLOSED before 3:30 PM draw)
+        pending_draws = db.query(ThreeDDraw).filter(
+            ThreeDDraw.status.in_(["OPEN", "CLOSED"])
+        ).order_by(ThreeDDraw.draw_date.asc()).all()
+
+        today_str = current_time.strftime("%Y-%m-%d")
+        due_dates = [d.draw_date for d in pending_draws if d.draw_date and d.draw_date <= today_str]
+
+        # Fetch live lottery results (GLO JSON API + Sanook direct per-draw page + archive)
+        scraped_results = get_latest_threed_results(target_dates=due_dates)
         if not scraped_results:
             logger.warning("No 3D results fetched from online sources.")
             return {"status": "warning", "message": "No live results available"}
 
         results_by_date = {r["draw_date"]: r for r in scraped_results}
-
-        # Pending draws include both OPEN and CLOSED (since cutoff at 2:30 PM marks them CLOSED before 3:30 PM draw)
-        pending_draws = db.query(ThreeDDraw).filter(
-            ThreeDDraw.status.in_(["OPEN", "CLOSED"])
-        ).order_by(ThreeDDraw.draw_date.asc()).all()
 
         settled_count = 0
         details = []
@@ -455,7 +545,7 @@ def poll_and_settle_3d_job():
             import time
             for attempt in range(2):
                 time.sleep(10)
-                retry_results = get_latest_threed_results()
+                retry_results = get_latest_threed_results(target_dates=due_dates)
                 retry_map = {r["draw_date"]: r for r in retry_results}
                 for draw in pending_draws:
                     r_res = retry_map.get(draw.draw_date)
