@@ -200,6 +200,6 @@ body {
 }
 
 .pb-safe-nav {
-  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(9rem + env(safe-area-inset-bottom, 0px));
 }
 

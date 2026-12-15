@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Award, Calendar, Trophy, Sparkles, RefreshCw, Layers, 
   Globe, CheckCircle2, Users, Coins, Flame, AlertCircle, ChevronRight, Crown,
-  Medal, Star, Gift
+  Medal, Star, Gift, Search
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { apiClient } from '../api/client';
@@ -21,6 +21,8 @@ export default function ResultsBoard() {
   const [results3D, setResults3D] = useState([]);
   const [selected2DIndex, setSelected2DIndex] = useState(0);
   const [selected3DIndex, setSelected3DIndex] = useState(0);
+  const [search2D, setSearch2D] = useState('');
+  const [search3D, setSearch3D] = useState('');
   const [loading2D, setLoading2D] = useState(false);
   const [loading3D, setLoading3D] = useState(false);
 
@@ -35,7 +37,7 @@ export default function ResultsBoard() {
   const load2DResults = async () => {
     try {
       setLoading2D(true);
-      const res = await apiClient.get2DResults(25);
+      const res = await apiClient.get2DResults(60);
       setResults2D(res || []);
       setSelected2DIndex(0);
     } catch (err) {
@@ -48,7 +50,7 @@ export default function ResultsBoard() {
   const load3DResults = async () => {
     try {
       setLoading3D(true);
-      const res = await apiClient.get3DResults(20);
+      const res = await apiClient.get3DResults(30);
       setResults3D(res || []);
       setSelected3DIndex(0);
     } catch (err) {
@@ -147,22 +149,209 @@ export default function ResultsBoard() {
   const has2ndWinner = drawWinners.some(w => w.prize_tier === '2nd Prize');
   const has3rdWinner = drawWinners.some(w => w.prize_tier === '3rd Prize');
 
-  // 2D Winners Showcase computed state
-  const current2DDraw = results2D[selected2DIndex] || results2D[0];
-  const winners2D = current2DDraw?.winners || [];
+  // 2D search & featured 2-card selection
+  const q2D = search2D.trim().toLowerCase();
+  const filtered2DResults = q2D
+    ? results2D.filter((r) =>
+        `${r.draw_date || ''} ${r.winning_number || ''} ${r.session_label || ''} ${r.session || ''}`
+          .toLowerCase()
+          .includes(q2D)
+      )
+    : results2D;
+  const safe2DIndex = filtered2DResults.length > 0 ? Math.min(selected2DIndex, filtered2DResults.length - 1) : 0;
+  const current2DDraw = filtered2DResults[safe2DIndex] || null;
+  const featured2DCards =
+    filtered2DResults.length <= 2
+      ? filtered2DResults.map((item, idx) => ({ item, idx }))
+      : safe2DIndex >= 2
+      ? [
+          { item: filtered2DResults[safe2DIndex], idx: safe2DIndex },
+          { item: filtered2DResults[0], idx: 0 },
+        ]
+      : [
+          { item: filtered2DResults[0], idx: 0 },
+          { item: filtered2DResults[1], idx: 1 },
+        ];
+  const winners2D = [...(current2DDraw?.winners || [])].sort((a, b) => (b.payout_amount || 0) - (a.payout_amount || 0));
   const total2DWinnerCount = winners2D.length;
   const total2DPayout = winners2D.reduce((sum, w) => sum + (w.payout_amount || 0), 0);
   const recent2DWinnerFeed = results2D.slice(0, 3).flatMap((d) => d.winners || []).slice(0, 18);
 
-  // 3D Winners Showcase computed state
-  const current3DDraw = results3D[selected3DIndex] || results3D[0];
-  const winners3D = current3DDraw?.winners || [];
+  // 3D search & featured 2-card selection
+  const q3D = search3D.trim().toLowerCase();
+  const filtered3DResults = q3D
+    ? results3D.filter((r) =>
+        `${r.draw_date || ''} ${r.winning_number || ''} ${r.thai_first_prize || ''}`
+          .toLowerCase()
+          .includes(q3D)
+      )
+    : results3D;
+  const safe3DIndex = filtered3DResults.length > 0 ? Math.min(selected3DIndex, filtered3DResults.length - 1) : 0;
+  const current3DDraw = filtered3DResults[safe3DIndex] || null;
+  const featured3DCards =
+    filtered3DResults.length <= 2
+      ? filtered3DResults.map((item, idx) => ({ item, idx }))
+      : safe3DIndex >= 2
+      ? [
+          { item: filtered3DResults[safe3DIndex], idx: safe3DIndex },
+          { item: filtered3DResults[0], idx: 0 },
+        ]
+      : [
+          { item: filtered3DResults[0], idx: 0 },
+          { item: filtered3DResults[1], idx: 1 },
+        ];
+  const winners3D = [...(current3DDraw?.winners || [])].sort((a, b) => (b.payout_amount || 0) - (a.payout_amount || 0));
   const total3DWinnerCount = winners3D.length;
   const total3DPayout = winners3D.reduce((sum, w) => sum + (w.payout_amount || 0), 0);
   const recent3DWinnerFeed = results3D.slice(0, 3).flatMap((d) => d.winners || []).slice(0, 15);
 
+  const renderGrandWinnersShowcase = (winnersList, theme = 'gold') => {
+    if (!winnersList || winnersList.length === 0) return null;
+    const champion = winnersList[0];
+    const rankedRest = winnersList.slice(1);
+
+    const themeMap = {
+      gold: {
+        heroCard: 'first-prize-radiant-card border-2 border-yellow-400 shadow-gold-lg',
+        heroBadge: 'first-prize-shimmer-badge text-amber-950 border-amber-300',
+        heroNum: 'text-yellow-300 drop-shadow-[0_0_16px_rgba(255,215,0,0.75)]',
+        heroMoney: 'text-green-300 drop-shadow-[0_0_10px_rgba(74,222,128,0.65)]',
+        rowHover: 'hover:border-gold-500/60',
+        numPill: 'bg-gold-500/15 text-gold-300 border-gold-500/40',
+        tierText: 'text-gold-300',
+      },
+      emerald: {
+        heroCard: 'bg-gradient-to-br from-emerald-950/85 via-[#07261c] to-amber-950/35 border-2 border-emerald-400 shadow-xl shadow-emerald-950/60',
+        heroBadge: 'bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 text-slate-950 border-emerald-200',
+        heroNum: 'text-emerald-300 drop-shadow-[0_0_14px_rgba(52,211,153,0.75)]',
+        heroMoney: 'text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.6)]',
+        rowHover: 'hover:border-emerald-400/60',
+        numPill: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+        tierText: 'text-emerald-300',
+      },
+      purple: {
+        heroCard: 'bg-gradient-to-br from-purple-950/90 via-[#1f0a35] to-amber-950/35 border-2 border-purple-400 shadow-xl shadow-purple-950/60',
+        heroBadge: 'bg-gradient-to-r from-purple-400 via-fuchsia-300 to-amber-300 text-slate-950 border-purple-200',
+        heroNum: 'text-purple-200 drop-shadow-[0_0_14px_rgba(192,132,252,0.8)]',
+        heroMoney: 'text-green-300 drop-shadow-[0_0_10px_rgba(74,222,128,0.6)]',
+        rowHover: 'hover:border-purple-400/60',
+        numPill: 'bg-purple-500/15 text-purple-300 border-purple-500/40',
+        tierText: 'text-purple-300',
+      },
+    };
+    const st = themeMap[theme] || themeMap.gold;
+
+    return (
+      <div className="space-y-3 pt-2">
+        {/* #1 Champion Hero Spotlight Card */}
+        <div className={`rounded-2xl p-4 sm:p-5 relative overflow-hidden ${st.heroCard}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`inline-flex items-center gap-1.5 text-[11px] font-black uppercase px-3 py-1 rounded-full border shadow-md ${st.heroBadge}`}>
+                <Crown className="w-3.5 h-3.5" />
+                <span>{lang === 'mm' ? '#၁ အမြင့်ဆုံး ကံထူးရှင်' : '#1 CHAMPION WINNER'}</span>
+              </span>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-dark-bg/80 border border-white/15 text-white">
+                {lang === 'mm' ? champion.prize_tier_mm : champion.prize_tier}
+              </span>
+              {champion.is_simulated === false && (
+                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400 text-emerald-200">
+                  ✓ VERIFIED
+                </span>
+              )}
+            </div>
+            <span className="text-xs font-mono text-gray-300">{champion.masked_phone}</span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-amber-300 shrink-0 animate-pulse" />
+                <span className="text-lg sm:text-xl font-black text-white truncate">
+                  {champion.masked_name}
+                </span>
+              </div>
+              <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-dark-bg/75 border border-white/10">
+                <span className="text-[11px] text-gray-300">{t('winnerTicketNumber')}:</span>
+                <span className={`text-xl sm:text-2xl prize-num-display tracking-widest ${st.heroNum}`}>
+                  {formatDigits(champion.winning_number)}
+                </span>
+              </div>
+            </div>
+
+            <div className="sm:text-right bg-dark-bg/65 sm:bg-transparent p-3 sm:p-0 rounded-xl border sm:border-0 border-white/10">
+              <span className="text-[11px] text-gray-300 uppercase tracking-wider font-bold block">
+                {t('winnerWonAmount')}
+              </span>
+              <span className={`text-2xl sm:text-3xl font-black font-mono ${st.heroMoney}`}>
+                +{formatMoney(champion.payout_amount)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Ranked Winners List (#2 .. #N) */}
+        {rankedRest.length > 0 && (
+          <div className="divide-y divide-white/10 rounded-2xl bg-dark-bg/75 border border-white/10 overflow-hidden">
+            {rankedRest.map((w, idx) => {
+              const rank = idx + 2;
+              const rankBadgeClass =
+                rank === 2
+                  ? 'bg-gradient-to-br from-slate-200 to-slate-400 text-slate-950 border-slate-100 shadow-sm'
+                  : rank === 3
+                  ? 'bg-gradient-to-br from-amber-500 to-orange-700 text-white border-amber-300/70 shadow-sm'
+                  : 'bg-dark-card text-gray-300 border-white/15';
+
+              return (
+                <div
+                  key={`${rank}-${w.masked_phone}-${w.winning_number}-${idx}`}
+                  className={`px-3.5 py-3 sm:px-4 flex items-center justify-between gap-3 transition-colors hover:bg-white/[0.03] ${st.rowHover}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border text-xs font-black font-mono flex items-center justify-center shrink-0 ${rankBadgeClass}`}
+                    >
+                      #{num(rank)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs sm:text-sm font-extrabold text-white truncate">
+                          {w.masked_name}
+                        </span>
+                        {w.is_simulated === false && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-400/60 text-emerald-300">
+                            ✓
+                          </span>
+                        )}
+                        <span className={`text-[10px] font-bold ${st.tierText}`}>
+                          • {lang === 'mm' ? w.prize_tier_mm : w.prize_tier}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-0.5 text-[11px] text-gray-400 font-mono">
+                        <span>{w.masked_phone}</span>
+                        <span className={`px-1.5 py-0.2 rounded border text-[11px] font-bold tracking-wider ${st.numPill}`}>
+                          {formatDigits(w.winning_number)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <span className="text-xs sm:text-sm font-black font-mono text-emerald-400 block">
+                      +{formatMoney(w.payout_amount)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-4xl mx-auto space-y-6 pb-10 sm:pb-6">
 
       {/* Game Results Selector Bar: 4D (Gold), 2D (Emerald), 3D (Purple) */}
       <div className="bg-dark-card/90 backdrop-blur-xl border border-dark-border p-1.5 sm:p-2 rounded-3xl shadow-xl flex items-center justify-between gap-1.5 sm:gap-2">
@@ -241,83 +430,136 @@ export default function ResultsBoard() {
             </div>
           )}
 
-          <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-[#062419] to-dark-bg border border-emerald-500/40 p-5 sm:p-6 shadow-xl shadow-emerald-950/40 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 flex items-center justify-center font-black text-xl font-mono">
-                2D
+          {/* 2D Header Banner with Draw History Dropdown + Search */}
+          <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-[#062419] to-dark-bg border border-emerald-500/40 p-5 sm:p-6 shadow-xl shadow-emerald-950/40 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 flex items-center justify-center font-black text-xl font-mono shrink-0">
+                  2D
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-white">
+                    {lang === 'mm' ? 'Thai 2D Official Results (ထိုင်း ၂ လုံးထီ ပေါက်စဉ်)' : 'Thai 2D Official Results'}
+                  </h3>
+                  <p className="text-xs text-emerald-400/85 mt-0.5">
+                    {lang === 'mm'
+                      ? 'မနက် ၁၂:၀၁ / ညနေ ၀၄:၃၀ • ရက်စွဲ/ဂဏန်း ရွေးချယ် ရှာဖွေနိုင်ပါသည်'
+                      : 'Morning 12:01 PM & Evening 04:30 PM • Select or search historical draws'}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-lg font-black text-white">Thai 2D Official Results (ထိုင်း ၂ လုံးထီ ပေါက်စဉ်များ)</h3>
-                <p className="text-xs text-emerald-400/80 mt-0.5">
-                  Thai Stock Exchange (SET) Morning 12:01 PM & Evening 04:30 PM • ကံထူးရှင်များကြည့်ရန် ပွဲစဉ်ကို နှိပ်ပါ
-                </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 sm:flex-initial">
+                  <Search className="w-3.5 h-3.5 text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={search2D}
+                    onChange={(e) => {
+                      setSearch2D(e.target.value);
+                      setSelected2DIndex(0);
+                    }}
+                    placeholder={lang === 'mm' ? 'ရက်စွဲ / ဂဏန်း ရှာရန်...' : 'Search date or 2D...'}
+                    className="w-full sm:w-44 bg-dark-card border border-emerald-600/50 text-emerald-100 placeholder-emerald-400/50 text-xs font-medium rounded-xl pl-8 pr-3 py-2 focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+
+                {filtered2DResults.length > 0 && (
+                  <select
+                    value={safe2DIndex}
+                    onChange={(e) => setSelected2DIndex(Number(e.target.value))}
+                    className="bg-dark-card border border-emerald-600/60 text-emerald-200 text-xs font-bold rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-400 max-w-full"
+                  >
+                    {filtered2DResults.map((r, idx) => (
+                      <option key={r.id} value={idx}>
+                        {formatDigits(r.draw_date)} • {r.session === 'morning' ? (lang === 'mm' ? 'မနက်' : 'AM') : (lang === 'mm' ? 'ညနေ' : 'PM')} — {formatDigits(r.winning_number || '--')}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <button
+                  onClick={load2DResults}
+                  className="p-2.5 rounded-xl bg-emerald-950 border border-emerald-500/40 text-emerald-300 hover:text-white transition-colors cursor-pointer"
+                  title="Refresh 2D Results"
+                >
+                  <RefreshCw className={`w-4 h-4 ${loading2D ? 'animate-spin' : ''}`} />
+                </button>
               </div>
             </div>
-            <button
-              onClick={load2DResults}
-              className="p-2.5 rounded-xl bg-emerald-950 border border-emerald-500/40 text-emerald-300 hover:text-white transition-colors cursor-pointer"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading2D ? 'animate-spin' : ''}`} />
-            </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* 2 Grand Featured 2D Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {loading2D ? (
               <div className="col-span-full py-12 text-center text-emerald-400 font-mono">
                 <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
                 2D Results Loading...
               </div>
-            ) : results2D.length === 0 ? (
-              <div className="col-span-full py-12 text-center text-slate-500 text-xs">
-                ထွက်ရှိထားသော 2D ပေါက်စဉ်များ မရှိသေးပါ
+            ) : featured2DCards.length === 0 ? (
+              <div className="col-span-full py-12 text-center text-slate-400 text-xs bg-dark-card rounded-2xl border border-emerald-900/40">
+                {q2D ? 'ရှာဖွေထားသော 2D ပေါက်စဉ် မတွေ့ပါ' : 'ထွက်ရှိထားသော 2D ပေါက်စဉ်များ မရှိသေးပါ'}
               </div>
             ) : (
-              results2D.map((res, idx) => {
-                const isSelected = idx === selected2DIndex;
+              featured2DCards.map(({ item: res, idx }) => {
+                const isSelected = idx === safe2DIndex;
                 const wCount = res.total_winners_count ?? (res.winners?.length || 0);
+                const cardPayout = (res.winners || []).reduce((s, w) => s + (w.payout_amount || 0), 0);
                 return (
                   <button
                     type="button"
                     key={res.id}
                     onClick={() => setSelected2DIndex(idx)}
-                    className={`text-left rounded-2xl p-4 space-y-3 transition-all cursor-pointer ${
+                    className={`text-left rounded-3xl p-5 sm:p-6 space-y-4 transition-all cursor-pointer relative overflow-hidden ${
                       isSelected
-                        ? 'bg-gradient-to-br from-emerald-950/70 via-dark-card to-teal-950/50 border-2 border-emerald-400 shadow-lg shadow-emerald-500/20 scale-[1.01]'
-                        : 'bg-dark-card border border-emerald-500/25 hover:border-emerald-400/60 shadow-lg shadow-emerald-950/20'
+                        ? 'bg-gradient-to-br from-emerald-950/90 via-[#07261c] to-teal-950/60 border-2 border-emerald-400 shadow-xl shadow-emerald-500/20 scale-[1.01]'
+                        : 'bg-gradient-to-br from-dark-card to-dark-bg border border-emerald-500/30 hover:border-emerald-400/70 shadow-lg'
                     }`}
                   >
-                    <div className="flex items-center justify-between pb-2 border-b border-emerald-900/40">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white text-xs">{formatDigits(res.draw_date)}</span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          res.session === 'morning' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-emerald-800/50">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-black text-white text-sm">{formatDigits(res.draw_date)}</span>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          res.session === 'morning'
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
                         }`}>
                           {res.session_label}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {wCount > 0 && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-bold">
-                            <Trophy className="w-2.5 h-2.5 text-amber-300" />
-                            {num(wCount)}
-                          </span>
-                        )}
-                      </div>
+                      {isSelected && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                          {lang === 'mm' ? 'ရွေးချယ်ထား' : 'SELECTED'}
+                        </span>
+                      )}
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <div className="space-y-1 font-mono text-xs">
-                        <div className="text-slate-400">
-                          SET Index: <strong className="text-slate-200">{res.set_index || '-'}</strong>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-2">
+                        <div className="text-xs font-mono text-slate-300">
+                          SET Index: <strong className="text-white">{res.set_index || '-'}</strong>
                         </div>
-                        <div className="text-slate-400">
-                          SET Value: <strong className="text-slate-200">{res.set_value || '-'}</strong>
+                        <div className="text-xs font-mono text-slate-300">
+                          SET Value: <strong className="text-white">{res.set_value || '-'}</strong>
+                        </div>
+                        <div className="flex items-center gap-2 pt-1 flex-wrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-bold">
+                            <Trophy className="w-3 h-3 text-amber-300" />
+                            {num(wCount)} {lang === 'mm' ? 'ဦး' : 'Winners'}
+                          </span>
+                          {cardPayout > 0 && (
+                            <span className="text-[11px] font-mono font-bold text-green-400">
+                              +{formatMoney(cardPayout)}
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      <div className="text-center">
-                        <span className="text-[10px] text-slate-400 font-sans block mb-0.5">ထွက်ဂဏန်း</span>
-                        <div className="min-w-[4rem] min-h-[3.5rem] h-auto px-3 py-1 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 text-slate-950 font-bold leading-[1.5] text-2xl flex items-center justify-center font-mono shadow-lg shadow-emerald-950 tracking-wider">
+                      <div className="text-center shrink-0">
+                        <span className="text-[10px] text-emerald-300/90 font-bold block mb-1">
+                          {lang === 'mm' ? 'ထွက်ဂဏန်း' : 'WINNING 2D'}
+                        </span>
+                        <div className="min-w-[5.25rem] px-4 py-1.5 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-emerald-300 text-slate-950 text-4xl sm:text-5xl prize-num-display flex items-center justify-center shadow-lg shadow-emerald-950/70 tracking-wider">
                           {formatDigits(res.winning_number || '--')}
                         </div>
                       </div>
@@ -328,9 +570,9 @@ export default function ResultsBoard() {
             )}
           </div>
 
-          {/* 2D Official Winners Showcase */}
+          {/* 2D Official Grand Winners Showcase */}
           {current2DDraw && winners2D.length > 0 && (
-            <div className="rounded-2xl bg-gradient-to-b from-emerald-950/35 via-dark-card/95 to-dark-bg p-5 sm:p-6 border-2 border-emerald-500/50 shadow-xl shadow-emerald-950/30 space-y-4">
+            <div className="rounded-2xl bg-gradient-to-b from-emerald-950/35 via-dark-card/95 to-dark-bg p-4 sm:p-6 border-2 border-emerald-500/50 shadow-xl shadow-emerald-950/30 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-emerald-900/50">
                 <div>
                   <h3 className="text-lg font-black text-white flex items-center space-x-2">
@@ -361,43 +603,7 @@ export default function ResultsBoard() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {winners2D.map((w, idx) => (
-                  <div
-                    key={idx}
-                    className="p-4 rounded-xl bg-gradient-to-br from-emerald-950/35 via-dark-card to-teal-950/25 border border-emerald-500/45 shadow-md hover:border-emerald-400 flex flex-col justify-between transition-all"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-1 mb-2">
-                        <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md border bg-emerald-500/20 border-emerald-400/60 text-emerald-300 flex items-center space-x-1">
-                          <Star className="w-3 h-3 text-emerald-300 inline mr-0.5" />
-                          <span>{lang === 'mm' ? w.prize_tier_mm : w.prize_tier}</span>
-                        </span>
-                        <span className="text-[10px] font-mono text-emerald-300/80">{w.masked_phone}</span>
-                      </div>
-
-                      <div className="font-black text-sm text-white truncate flex items-center gap-1.5">
-                        {idx === 0 && <Sparkles className="w-3.5 h-3.5 text-emerald-300 shrink-0" />}
-                        <span>{w.masked_name}</span>
-                      </div>
-
-                      <div className="text-xs text-gray-400 mt-2 flex items-center justify-between">
-                        <span>{t('winnerTicketNumber')}:</span>
-                        <span className="font-mono font-black text-emerald-300 text-base tracking-widest">
-                          {formatDigits(w.winning_number)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 pt-2.5 border-t border-emerald-500/25 bg-emerald-950/25 -mx-4 -mb-4 p-3 rounded-b-xl flex items-center justify-between">
-                      <span className="text-[11px] text-gray-400">{t('winnerWonAmount')}</span>
-                      <span className="font-mono font-black text-green-400 text-sm">
-                        +{formatMoney(w.payout_amount)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              {renderGrandWinnersShowcase(winners2D, 'emerald')}
             </div>
           )}
         </div>
@@ -432,79 +638,130 @@ export default function ResultsBoard() {
             </div>
           )}
 
-          <div className="rounded-3xl bg-gradient-to-br from-purple-950 via-[#1c082e] to-dark-bg border border-purple-500/40 p-5 sm:p-6 shadow-xl shadow-purple-950/40 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-purple-500/20 text-purple-300 border border-purple-400/50 flex items-center justify-center font-black text-xl font-mono">
-                3D
+          {/* 3D Header Banner with Draw History Dropdown + Search */}
+          <div className="rounded-3xl bg-gradient-to-br from-purple-950 via-[#1c082e] to-dark-bg border border-purple-500/40 p-5 sm:p-6 shadow-xl shadow-purple-950/40 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-purple-500/20 text-purple-300 border border-purple-400/50 flex items-center justify-center font-black text-xl font-mono shrink-0">
+                  3D
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-white">
+                    {lang === 'mm' ? 'Thai 3D Official Results (ထိုင်း ၃ လုံးထီ ပေါက်စဉ်)' : 'Thai 3D Official Results'}
+                  </h3>
+                  <p className="text-xs text-purple-400/85 mt-0.5">
+                    {lang === 'mm'
+                      ? 'လစဉ် ၁ ရက် / ၁၆ ရက် ၀၃:၃၀ PM • ရက်စွဲ/ဂဏန်း ရွေးချယ် ရှာဖွေနိုင်ပါသည်'
+                      : '1st & 16th at 03:30 PM MMT • Select or search historical draws'}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-lg font-black text-white">Thai 3D Official Results (ထိုင်း ၃ လုံးထီ ပေါက်စဉ်များ)</h3>
-                <p className="text-xs text-purple-400/80 mt-0.5">
-                  Thai Government Official Lottery (လစဉ် ၁ ရက် / ၁၆ ရက် ၀၃:၃၀ PM) • ကံထူးရှင်များကြည့်ရန် ပွဲစဉ်ကို နှိပ်ပါ
-                </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 sm:flex-initial">
+                  <Search className="w-3.5 h-3.5 text-purple-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={search3D}
+                    onChange={(e) => {
+                      setSearch3D(e.target.value);
+                      setSelected3DIndex(0);
+                    }}
+                    placeholder={lang === 'mm' ? 'ရက်စွဲ / ဂဏန်း ရှာရန်...' : 'Search date or 3D...'}
+                    className="w-full sm:w-44 bg-dark-card border border-purple-600/50 text-purple-100 placeholder-purple-400/50 text-xs font-medium rounded-xl pl-8 pr-3 py-2 focus:outline-none focus:border-purple-400"
+                  />
+                </div>
+
+                {filtered3DResults.length > 0 && (
+                  <select
+                    value={safe3DIndex}
+                    onChange={(e) => setSelected3DIndex(Number(e.target.value))}
+                    className="bg-dark-card border border-purple-600/60 text-purple-200 text-xs font-bold rounded-xl px-3 py-2 focus:outline-none focus:border-purple-400 max-w-full"
+                  >
+                    {filtered3DResults.map((r, idx) => (
+                      <option key={r.id} value={idx}>
+                        {formatDigits(r.draw_date)} • 3D {formatDigits(r.winning_number || '---')}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <button
+                  onClick={load3DResults}
+                  className="p-2.5 rounded-xl bg-purple-950 border border-purple-500/40 text-purple-300 hover:text-white transition-colors cursor-pointer"
+                  title="Refresh 3D Results"
+                >
+                  <RefreshCw className={`w-4 h-4 ${loading3D ? 'animate-spin' : ''}`} />
+                </button>
               </div>
             </div>
-            <button
-              onClick={load3DResults}
-              className="p-2.5 rounded-xl bg-purple-950 border border-purple-500/40 text-purple-300 hover:text-white transition-colors cursor-pointer"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading3D ? 'animate-spin' : ''}`} />
-            </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* 2 Grand Featured 3D Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {loading3D ? (
               <div className="col-span-full py-12 text-center text-purple-400 font-mono">
                 <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
                 3D Results Loading...
               </div>
-            ) : results3D.length === 0 ? (
-              <div className="col-span-full py-12 text-center text-slate-500 text-xs">
-                ထွက်ရှိထားသော 3D ပေါက်စဉ်များ မရှိသေးပါ
+            ) : featured3DCards.length === 0 ? (
+              <div className="col-span-full py-12 text-center text-slate-400 text-xs bg-dark-card rounded-2xl border border-purple-900/40">
+                {q3D ? 'ရှာဖွေထားသော 3D ပေါက်စဉ် မတွေ့ပါ' : 'ထွက်ရှိထားသော 3D ပေါက်စဉ်များ မရှိသေးပါ'}
               </div>
             ) : (
-              results3D.map((res, idx) => {
-                const isSelected = idx === selected3DIndex;
+              featured3DCards.map(({ item: res, idx }) => {
+                const isSelected = idx === safe3DIndex;
                 const wCount = res.total_winners_count ?? (res.winners?.length || 0);
+                const cardPayout = (res.winners || []).reduce((s, w) => s + (w.payout_amount || 0), 0);
                 return (
                   <button
                     type="button"
                     key={res.id}
                     onClick={() => setSelected3DIndex(idx)}
-                    className={`text-left rounded-2xl p-5 space-y-4 transition-all cursor-pointer ${
+                    className={`text-left rounded-3xl p-5 sm:p-6 space-y-4 transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-gradient-to-br from-purple-950/75 via-dark-card to-fuchsia-950/45 border-2 border-purple-400 shadow-lg shadow-purple-500/25 scale-[1.01]'
+                        ? 'bg-gradient-to-br from-purple-950/90 via-[#1c082e] to-fuchsia-950/55 border-2 border-purple-400 shadow-xl shadow-purple-500/25 scale-[1.01]'
                         : 'bg-dark-card border border-purple-500/30 hover:border-purple-400/70 shadow-lg shadow-purple-950/20'
                     }`}
                   >
-                    <div className="flex items-center justify-between pb-3 border-b border-purple-900/40">
-                      <span className="font-bold text-white text-sm">{formatDigits(res.draw_date)}</span>
-                      <div className="flex items-center gap-1.5">
-                        {wCount > 0 && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/40 text-[10px] font-bold">
-                            <Trophy className="w-2.5 h-2.5 text-amber-300" />
-                            {num(wCount)}
-                          </span>
-                        )}
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">
+                    <div className="flex items-center justify-between pb-3 border-b border-purple-900/40 gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-black text-white text-sm">{formatDigits(res.draw_date)}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">
                           {res.draw_time_mmt}
                         </span>
                       </div>
+                      {isSelected && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-purple-400 text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                          {lang === 'mm' ? 'ရွေးချယ်ထား' : 'SELECTED'}
+                        </span>
+                      )}
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-1.5">
                       <span className="text-[11px] text-slate-400 block">ထိုင်း ပထမဆုကြီး (၆ လုံး):</span>
-                      <div className="text-xl font-mono font-bold leading-[1.5] text-slate-200 tracking-widest bg-slate-950 px-2 py-2.5 rounded-xl text-center border border-slate-800">
+                      <div className="text-xl font-mono font-bold leading-[1.5] text-slate-200 tracking-widest bg-slate-950 px-2 py-2 rounded-xl text-center border border-slate-800">
                         {formatDigits(res.thai_first_prize || '------')}
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-purple-900/40 flex items-center justify-between">
-                      <div>
-                        <span className="text-xs text-purple-300 font-bold block">3D အမြီး ၃ လုံး ထွက်ဂဏန်း:</span>
-                        <span className="text-[11px] text-slate-400">တည့် ၇၀၀ ဆ • အာ ၁၀ ဆ</span>
+                    <div className="pt-2 border-t border-purple-900/40 flex items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <span className="text-xs text-purple-300 font-bold block">3D အမြီး ၃ လုံး ထွက်ဂဏန်း</span>
+                        <span className="text-[11px] text-slate-400 block">တည့် ၇၀၀ ဆ • အာ ၁၀ ဆ</span>
+                        <div className="flex items-center gap-2 pt-0.5 flex-wrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/40 text-[10px] font-bold">
+                            <Trophy className="w-2.5 h-2.5 text-amber-300" />
+                            {num(wCount)} {lang === 'mm' ? 'ဦး' : 'Winners'}
+                          </span>
+                          {cardPayout > 0 && (
+                            <span className="text-[11px] font-mono font-bold text-green-400">
+                              +{formatMoney(cardPayout)}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div className="px-4 py-2 rounded-2xl bg-gradient-to-tr from-purple-600 to-fuchsia-600 text-white font-bold leading-[1.5] text-2xl font-mono shadow-lg shadow-purple-950 tracking-widest">
+                      <div className="px-4 py-2 rounded-2xl bg-gradient-to-tr from-purple-600 to-fuchsia-500 text-white text-4xl sm:text-5xl prize-num-display shadow-lg shadow-purple-950 tracking-widest shrink-0">
                         {formatDigits(res.winning_number || '---')}
                       </div>
                     </div>
@@ -514,9 +771,9 @@ export default function ResultsBoard() {
             )}
           </div>
 
-          {/* 3D Official Winners Showcase */}
+          {/* 3D Official Grand Winners Showcase */}
           {current3DDraw && winners3D.length > 0 && (
-            <div className="rounded-2xl bg-gradient-to-b from-purple-950/35 via-dark-card/95 to-dark-bg p-5 sm:p-6 border-2 border-purple-500/50 shadow-xl shadow-purple-950/30 space-y-4">
+            <div className="rounded-2xl bg-gradient-to-b from-purple-950/35 via-dark-card/95 to-dark-bg p-4 sm:p-6 border-2 border-purple-500/50 shadow-xl shadow-purple-950/30 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-purple-900/50">
                 <div>
                   <h3 className="text-lg font-black text-white flex items-center space-x-2">
@@ -547,54 +804,7 @@ export default function ResultsBoard() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {winners3D.map((w, idx) => {
-                  const isStraight = !String(w.prize_tier || '').toLowerCase().includes('box');
-                  return (
-                    <div
-                      key={idx}
-                      className={`p-4 rounded-xl border flex flex-col justify-between transition-all ${
-                        isStraight
-                          ? 'bg-gradient-to-br from-purple-950/45 via-dark-card to-fuchsia-950/25 border-purple-400/60 shadow-md hover:border-purple-300'
-                          : 'bg-gradient-to-br from-fuchsia-950/30 via-dark-card to-slate-900 border-fuchsia-500/40 shadow-md hover:border-fuchsia-400'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-1 mb-2">
-                          <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md border flex items-center space-x-1 ${
-                            isStraight
-                              ? 'bg-gradient-to-r from-purple-500 to-fuchsia-500 text-white border-purple-300/60'
-                              : 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/50'
-                          }`}>
-                            {isStraight ? <Crown className="w-3 h-3 text-amber-300 inline mr-0.5" /> : <Gift className="w-3 h-3 text-fuchsia-300 inline mr-0.5" />}
-                            <span>{lang === 'mm' ? w.prize_tier_mm : w.prize_tier}</span>
-                          </span>
-                          <span className="text-[10px] font-mono text-purple-300/80">{w.masked_phone}</span>
-                        </div>
-
-                        <div className="font-black text-sm text-white truncate flex items-center gap-1.5">
-                          {isStraight && idx === 0 && <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
-                          <span>{w.masked_name}</span>
-                        </div>
-
-                        <div className="text-xs text-gray-400 mt-2 flex items-center justify-between">
-                          <span>{t('winnerTicketNumber')}:</span>
-                          <span className="font-mono font-black text-purple-300 text-base tracking-widest">
-                            {formatDigits(w.winning_number)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 pt-2.5 border-t border-purple-500/25 bg-purple-950/25 -mx-4 -mb-4 p-3 rounded-b-xl flex items-center justify-between">
-                        <span className="text-[11px] text-gray-400">{t('winnerWonAmount')}</span>
-                        <span className="font-mono font-black text-green-400 text-sm">
-                          +{formatMoney(w.payout_amount)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              {renderGrandWinnersShowcase(winners3D, 'purple')}
             </div>
           )}
         </div>
@@ -917,161 +1127,8 @@ export default function ResultsBoard() {
               </div>
             )}
 
-            {/* Winners Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 pt-3">
-              {sortedWinners.map((w, idx) => {
-                const tierStr = (w.prize_tier || w.prize_tier_mm || '').toLowerCase();
-                const is1st = tierStr.includes('1st') || tierStr.includes('ပထမ');
-                const is2nd = tierStr.includes('2nd') || tierStr.includes('ဒုတိယ');
-                const is3rd = tierStr.includes('3rd') || tierStr.includes('တတိယ');
-                const isStarter = tierStr.includes('starter') || tierStr.includes('အထူး');
-                const isConsolation = tierStr.includes('consolation') || tierStr.includes('consolidation') || tierStr.includes('နှစ်သိမ့်');
-                const isReal = w.is_simulated === false;
-
-                return (
-                  <div
-                    key={idx}
-                    className={`p-4 rounded-xl border flex flex-col justify-between transition-all ${
-                      is1st
-                        ? 'first-prize-radiant-card shadow-gold-lg border-2 border-yellow-400 transform hover:scale-[1.02]'
-                        : is2nd
-                        ? 'bg-gradient-to-br from-sky-950/40 via-dark-card to-cyan-950/30 border-2 border-sky-400/80 shadow-lg shadow-sky-500/10 hover:border-sky-300'
-                        : is3rd
-                        ? 'bg-gradient-to-br from-purple-950/40 via-dark-card to-violet-950/30 border-2 border-purple-400/80 shadow-lg shadow-purple-500/10 hover:border-purple-300'
-                        : isStarter
-                        ? 'bg-gradient-to-br from-emerald-950/30 via-dark-card to-teal-950/20 border border-emerald-500/60 shadow-md shadow-emerald-500/10 hover:border-emerald-400'
-                        : isConsolation
-                        ? 'bg-gradient-to-br from-rose-950/30 via-dark-card to-orange-950/20 border border-rose-500/60 shadow-md shadow-rose-500/10 hover:border-rose-400'
-                        : 'bg-dark-card/80 border-dark-border'
-                    }`}
-                  >
-                    <div>
-                      {/* Top row: Tier Badge & Real Verification Badge */}
-                      <div className="flex items-center justify-between gap-1 mb-2">
-                        <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md border flex items-center space-x-1 ${
-                          is1st
-                            ? 'first-prize-shimmer-badge text-amber-950 shadow-md border-amber-300'
-                            : is2nd
-                            ? 'bg-gradient-to-r from-sky-500 to-cyan-400 text-dark-bg font-black shadow-sm border border-sky-300'
-                            : is3rd
-                            ? 'bg-gradient-to-r from-purple-500 to-violet-400 text-dark-bg font-black shadow-sm border border-purple-300'
-                            : isStarter
-                            ? 'bg-emerald-500/25 border border-emerald-400 text-emerald-300 font-bold'
-                            : isConsolation
-                            ? 'bg-rose-500/25 border border-rose-400 text-rose-300 font-bold'
-                            : 'bg-dark-bg text-emerald-400 border-emerald-800'
-                        }`}>
-                          {is1st && <Crown className="w-3 h-3 text-amber-950 inline mr-0.5" />}
-                          {is2nd && <Medal className="w-3 h-3 text-dark-bg inline mr-0.5" />}
-                          {is3rd && <Medal className="w-3 h-3 text-dark-bg inline mr-0.5" />}
-                          {isStarter && <Star className="w-3 h-3 text-emerald-400 inline mr-0.5" />}
-                          {isConsolation && <Gift className="w-3 h-3 text-rose-400 inline mr-0.5" />}
-                          <span>{lang === 'mm' ? w.prize_tier_mm : w.prize_tier}</span>
-                        </span>
-
-                        <div className="flex items-center space-x-1.5 shrink-0">
-                          <span className={`text-[10px] font-mono ${
-                            is1st 
-                              ? 'text-amber-200 font-bold' 
-                              : is2nd 
-                              ? 'text-sky-300/80 font-bold'
-                              : is3rd
-                              ? 'text-purple-300/80 font-bold'
-                              : isStarter
-                              ? 'text-emerald-300/80 font-medium'
-                              : isConsolation
-                              ? 'text-rose-300/80 font-medium'
-                              : 'text-gray-400'
-                          }`}>
-                            {w.masked_phone}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Player Name */}
-                      <div className={`font-black text-sm truncate flex items-center space-x-1.5 ${
-                        is1st 
-                          ? 'text-yellow-200 text-base drop-shadow-[0_0_10px_rgba(255,215,0,0.5)]' 
-                          : is2nd
-                          ? 'text-sky-200'
-                          : is3rd
-                          ? 'text-purple-200'
-                          : isStarter
-                          ? 'text-emerald-200'
-                          : isConsolation
-                          ? 'text-rose-200'
-                          : 'text-white'
-                      }`}>
-                        {is1st && <Sparkles className="w-4 h-4 text-yellow-300 inline shrink-0" />}
-                        <span>{w.masked_name}</span>
-                      </div>
-
-                      {/* Winning Number */}
-                      <div className="text-xs text-gray-400 mt-2 flex items-center justify-between">
-                        <span className={is1st ? 'text-amber-200/90 font-bold' : ''}>{t('winnerTicketNumber')}:</span>
-                        <span className={`font-mono font-black tracking-widest ${
-                          is1st 
-                            ? 'text-yellow-300 text-base drop-shadow-[0_0_12px_rgba(255,215,0,0.8)]' 
-                            : is2nd
-                            ? 'text-sky-300 text-base drop-shadow-[0_0_8px_rgba(56,189,248,0.6)]'
-                            : is3rd
-                            ? 'text-purple-300 text-base drop-shadow-[0_0_8px_rgba(192,132,252,0.6)]'
-                            : isStarter
-                            ? 'text-emerald-300 text-sm'
-                            : isConsolation
-                            ? 'text-rose-300 text-sm'
-                            : 'text-gold-300 text-sm'
-                        }`}>
-                          {formatDigits(w.winning_number)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Payout Amount */}
-                    <div className={`mt-3 pt-2.5 border-t flex items-center justify-between ${
-                      is1st 
-                        ? 'border-amber-400/40 bg-amber-950/30 -mx-4 -mb-4 p-3 rounded-b-xl' 
-                        : is2nd
-                        ? 'border-sky-500/30 bg-sky-950/20 -mx-4 -mb-4 p-3 rounded-b-xl'
-                        : is3rd
-                        ? 'border-purple-500/30 bg-purple-950/20 -mx-4 -mb-4 p-3 rounded-b-xl'
-                        : isStarter
-                        ? 'border-emerald-500/20 bg-emerald-950/10 -mx-4 -mb-4 p-3 rounded-b-xl'
-                        : isConsolation
-                        ? 'border-rose-500/20 bg-rose-950/10 -mx-4 -mb-4 p-3 rounded-b-xl'
-                        : 'border-dark-border'
-                    }`}>
-                      <span className={`text-[11px] ${
-                        is1st 
-                          ? 'text-amber-200 font-bold' 
-                          : is2nd
-                          ? 'text-sky-200/80 font-medium'
-                          : is3rd
-                          ? 'text-purple-200/80 font-medium'
-                          : 'text-gray-400'
-                      }`}>
-                        {t('winnerWonAmount')}
-                      </span>
-                      <span className={`font-mono font-black ${
-                        is1st 
-                          ? 'text-green-300 text-base font-extrabold drop-shadow-[0_0_8px_rgba(74,222,128,0.6)]' 
-                          : is2nd
-                          ? 'text-sky-300 text-sm'
-                          : is3rd
-                          ? 'text-purple-300 text-sm'
-                          : isStarter
-                          ? 'text-emerald-400 text-sm'
-                          : isConsolation
-                          ? 'text-rose-400 text-sm'
-                          : 'text-green-400 text-sm'
-                      }`}>
-                        +{formatMoney(w.payout_amount)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            {/* 4D Grand Winners Spotlight + Ranked List */}
+            {renderGrandWinnersShowcase(sortedWinners, 'gold')}
 
             {filteredWinners.length === 0 && winnerTierFilter !== '3RD' && winnerTierFilter !== '1ST' && winnerTierFilter !== '2ND' && (
               <div className="text-center py-8 text-gray-400 text-xs">

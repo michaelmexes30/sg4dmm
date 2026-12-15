@@ -563,11 +563,12 @@ def generate_winners_for_draw(draw: LotteryDraw, user_start_index: int) -> list:
             })
 
     else:
-        # Default realistic generator for other draws (2026-10-04, 2026-10-03, and future draws)
-        has_first = random.random() < 0.75 # 75% chance 1st prize won
+        # Conservative & Grounded deterministic generator (15-22 winners, 1st Prize 6M-12M MMK)
+        rng = random.Random(_deterministic_seed(f"4D|{draw_date}|{draw.first_prize}|{draw.second_prize}"))
+        has_first = rng.random() < 0.92
         if has_first:
             u1 = get_next_user()
-            stake1 = random.choice([2000, 3000, 4000, 5000])
+            stake1 = rng.choice([3000, 4000, 5000, 6000])
             winners.append({
                 "user_id": u1["index"] + 10,
                 "player_name": u1["full_name"],
@@ -584,11 +585,11 @@ def generate_winners_for_draw(draw: LotteryDraw, user_start_index: int) -> list:
                 "draw_number": draw_number,
                 "is_simulated": True
             })
-            
-        has_second = random.random() < 0.85
-        if has_second:
+
+        second_count = rng.choices([1, 2], weights=[70, 30], k=1)[0]
+        for _ in range(second_count):
             u2 = get_next_user()
-            stake2 = random.choice([1000, 1500, 2000])
+            stake2 = rng.choice([1500, 2000, 3000, 4000])
             winners.append({
                 "user_id": u2["index"] + 10,
                 "player_name": u2["full_name"],
@@ -606,10 +607,10 @@ def generate_winners_for_draw(draw: LotteryDraw, user_start_index: int) -> list:
                 "is_simulated": True
             })
 
-        has_third = random.random() < 0.65 # Sometimes NIL
-        if has_third:
+        third_count = rng.choices([0, 1, 2], weights=[15, 65, 20], k=1)[0]
+        for _ in range(third_count):
             u3 = get_next_user()
-            stake3 = random.choice([500, 1000, 2000])
+            stake3 = rng.choice([1000, 1500, 2000, 3000])
             winners.append({
                 "user_id": u3["index"] + 10,
                 "player_name": u3["full_name"],
@@ -627,11 +628,11 @@ def generate_winners_for_draw(draw: LotteryDraw, user_start_index: int) -> list:
                 "is_simulated": True
             })
 
-        # 6 to 9 Starters
-        s_count = random.randint(6, 9)
+        # 7 to 10 Starters
+        s_count = rng.randint(7, 10)
         for idx in range(s_count):
             u = get_next_user()
-            stake = random.choice([500, 1000, 1000, 2000, 3000])
+            stake = rng.choice([1000, 1500, 2000, 3000, 5000])
             winners.append({
                 "user_id": u["index"] + 10,
                 "player_name": u["full_name"],
@@ -649,11 +650,13 @@ def generate_winners_for_draw(draw: LotteryDraw, user_start_index: int) -> list:
                 "is_simulated": True
             })
 
-        # 4 to 6 Consolations
-        c_count = random.randint(4, 6)
+        # 5 to 8 Consolations (clamped so total stays strictly within 15-22)
+        c_max = max(5, min(8, 22 - len(winners)))
+        c_min = max(4, min(c_max, 15 - len(winners)))
+        c_count = rng.randint(c_min, c_max)
         for idx in range(c_count):
             u = get_next_user()
-            stake = random.choice([500, 1000, 2000, 3000])
+            stake = rng.choice([1000, 2000, 3000, 5000])
             winners.append({
                 "user_id": u["index"] + 10,
                 "player_name": u["full_name"],
@@ -738,8 +741,7 @@ def _deterministic_seed(key: str) -> int:
 
 def generate_winners_for_2d_draw(draw, payout_multiplier: float = 80.0) -> list:
     """
-    Generates realistic, non-repeating simulated 2D winners using a deterministic local RNG.
-    Keeps most payouts modest (8,000 - 240,000 MMK) with only rare larger wins so totals stay grounded.
+    Generates Conservative & Grounded simulated 2D winners (6-10 winners, 80,000 - 800,000 MMK).
     """
     win_num = str(getattr(draw, "winning_number", "") or "").strip()
     if not win_num or not win_num.isdigit():
@@ -753,18 +755,17 @@ def generate_winners_for_2d_draw(draw, payout_multiplier: float = 80.0) -> list:
     rng = random.Random(_deterministic_seed(f"2D|{draw_date}|{session}|{win_num}"))
     pool_len = len(FAKE_USERS_POOL)
     start_idx = rng.randint(0, pool_len - 1)
-    count = rng.choices([2, 3, 4, 5, 6, 7], weights=[12, 24, 28, 18, 12, 6], k=1)[0]
+    count = rng.choices([6, 7, 8, 9, 10], weights=[18, 26, 26, 18, 12], k=1)[0]
 
-    has_notable_hit = rng.random() < 0.18
     winners = []
     for i in range(count):
         u = FAKE_USERS_POOL[(start_idx + i) % pool_len]
-        if has_notable_hit and i == 0:
-            stake = rng.choice([4000, 5000, 8000])
-        elif rng.random() < 0.78:
-            stake = rng.choice([100, 200, 200, 300, 500, 500, 1000, 1000])
+        if i == 0:
+            stake = rng.choice([5000, 6000, 7500, 8000, 10000])
+        elif i in (1, 2):
+            stake = rng.choice([2500, 3000, 4000, 5000])
         else:
-            stake = rng.choice([1500, 2000, 2500, 3000])
+            stake = rng.choice([1000, 1500, 2000, 2500])
 
         payout = int(round(stake * mult))
         winners.append({
@@ -792,8 +793,7 @@ def generate_winners_for_2d_draw(draw, payout_multiplier: float = 80.0) -> list:
 
 def generate_winners_for_3d_draw(draw, straight_payout: float = 700.0, tote_payout: float = 10.0) -> list:
     """
-    Generates realistic, non-repeating simulated 3D winners using a deterministic local RNG.
-    Mixes everyday modest straight/box hits (70,000 - 700,000 MMK) with only rare 1M+ hits.
+    Generates Conservative & Grounded simulated 3D winners (4-7 winners, 210,000 - 1,400,000 MMK straight).
     """
     win_num = str(getattr(draw, "winning_number", "") or "").strip()
     if not win_num or not win_num.isdigit():
@@ -807,24 +807,23 @@ def generate_winners_for_3d_draw(draw, straight_payout: float = 700.0, tote_payo
     rng = random.Random(_deterministic_seed(f"3D|{draw_date}|{win_num}"))
     pool_len = len(FAKE_USERS_POOL)
     start_idx = rng.randint(0, pool_len - 1)
-    count = rng.choices([1, 2, 3, 4, 5], weights=[10, 22, 34, 24, 10], k=1)[0]
+    count = rng.choices([4, 5, 6, 7], weights=[20, 32, 28, 20], k=1)[0]
 
-    has_notable_hit = rng.random() < 0.20
     winners = []
     for i in range(count):
         u = FAKE_USERS_POOL[(start_idx + i) % pool_len]
-        if has_notable_hit and i == 0:
+        if i == 0:
             is_box = False
-            stake = rng.choice([1500, 2000])
-        elif i > 0 and rng.random() < 0.30:
+            stake = rng.choice([1000, 1500, 2000])
+        elif i == 1:
+            is_box = False
+            stake = rng.choice([500, 700, 1000])
+        elif rng.random() < 0.15:
             is_box = True
-            stake = rng.choice([500, 1000, 1500, 2000])
-        elif rng.random() < 0.78:
-            is_box = False
-            stake = rng.choice([100, 100, 200, 200, 300, 500])
+            stake = rng.choice([5000, 8000, 10000])
         else:
             is_box = False
-            stake = rng.choice([500, 1000, 1000])
+            stake = rng.choice([300, 400, 500])
 
         mult = b_mult if is_box else s_mult
         payout = int(round(stake * mult))
