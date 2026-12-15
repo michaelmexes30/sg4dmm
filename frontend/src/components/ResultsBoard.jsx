@@ -317,7 +317,7 @@ export default function ResultsBoard() {
 
                       <div className="text-center">
                         <span className="text-[10px] text-slate-400 font-sans block mb-0.5">ထွက်ဂဏန်း</span>
-                        <div className="w-16 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 text-slate-950 font-black text-2xl flex items-center justify-center font-mono shadow-lg shadow-emerald-950 tracking-wider">
+                        <div className="min-w-[4rem] min-h-[3.5rem] h-auto px-3 py-1 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 text-slate-950 font-bold leading-[1.5] text-2xl flex items-center justify-center font-mono shadow-lg shadow-emerald-950 tracking-wider">
                           {formatDigits(res.winning_number || '--')}
                         </div>
                       </div>
@@ -494,7 +494,7 @@ export default function ResultsBoard() {
 
                     <div className="space-y-2">
                       <span className="text-[11px] text-slate-400 block">ထိုင်း ပထမဆုကြီး (၆ လုံး):</span>
-                      <div className="text-xl font-mono font-black text-slate-200 tracking-widest bg-slate-950 p-2 rounded-xl text-center border border-slate-800">
+                      <div className="text-xl font-mono font-bold leading-[1.5] text-slate-200 tracking-widest bg-slate-950 px-2 py-2.5 rounded-xl text-center border border-slate-800">
                         {formatDigits(res.thai_first_prize || '------')}
                       </div>
                     </div>
@@ -504,7 +504,7 @@ export default function ResultsBoard() {
                         <span className="text-xs text-purple-300 font-bold block">3D အမြီး ၃ လုံး ထွက်ဂဏန်း:</span>
                         <span className="text-[11px] text-slate-400">တည့် ၇၀၀ ဆ • အာ ၁၀ ဆ</span>
                       </div>
-                      <div className="px-4 py-2 rounded-2xl bg-gradient-to-tr from-purple-600 to-fuchsia-600 text-white font-black text-2xl font-mono shadow-lg shadow-purple-950 tracking-widest">
+                      <div className="px-4 py-2 rounded-2xl bg-gradient-to-tr from-purple-600 to-fuchsia-600 text-white font-bold leading-[1.5] text-2xl font-mono shadow-lg shadow-purple-950 tracking-widest">
                         {formatDigits(res.winning_number || '---')}
                       </div>
                     </div>
@@ -738,7 +738,7 @@ export default function ResultsBoard() {
                 <span>{t('firstPrize')}</span>
                 <Sparkles className="w-3.5 h-3.5 text-amber-950 inline" />
               </div>
-              <div className="text-5xl md:text-6xl font-mono font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-100 tracking-[0.22em] my-3 drop-shadow-[0_0_25px_rgba(255,215,0,0.85)]">
+              <div className="text-5xl md:text-6xl prize-num-display text-transparent bg-clip-text bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-100 tracking-[0.22em] my-1 drop-shadow-[0_0_25px_rgba(255,215,0,0.85)]">
                 {currentDraw.first_prize ? formatDigits(currentDraw.first_prize) : '----'}
               </div>
               <p className="text-base font-black text-yellow-300 drop-shadow">
@@ -754,7 +754,7 @@ export default function ResultsBoard() {
               <div className="inline-block px-3 py-1 rounded-full bg-gold-600/20 border border-gold-600/60 text-gold-200 text-xs font-black tracking-wider uppercase mb-3">
                 {t('secondPrize')}
               </div>
-              <div className="text-5xl font-mono font-black text-gold-200 tracking-[0.2em] my-3 drop-shadow-md">
+              <div className="text-5xl prize-num-display text-gold-200 tracking-[0.2em] my-1 drop-shadow-md">
                 {currentDraw.second_prize ? formatDigits(currentDraw.second_prize) : '----'}
               </div>
               <p className="text-sm font-black text-gold-400">
@@ -770,7 +770,7 @@ export default function ResultsBoard() {
               <div className="inline-block px-3 py-1 rounded-full bg-gold-700/20 border border-gold-700/60 text-gold-300 text-xs font-black tracking-wider uppercase mb-3">
                 {t('thirdPrize')}
               </div>
-              <div className="text-5xl font-mono font-black text-gold-300 tracking-[0.2em] my-3 drop-shadow-md">
+              <div className="text-5xl prize-num-display text-gold-300 tracking-[0.2em] my-1 drop-shadow-md">
                 {currentDraw.third_prize ? formatDigits(currentDraw.third_prize) : '----'}
               </div>
               <p className="text-sm font-black text-gold-500">

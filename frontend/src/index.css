@@ -36,6 +36,9 @@ body {
   background: linear-gradient(135deg, #FFF9C2 0%, #F5D061 35%, #D4AF37 70%, #B8860B 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+  line-height: 1.45;
+  padding-top: 0.08em;
+  padding-bottom: 0.14em;
 }
 
 .gold-gradient-btn {
@@ -64,7 +67,16 @@ body {
 
 /* Casino Gold LED Cyber Display */
 .font-cyber {
-  font-family: 'Orbitron', 'Noto Sans Myanmar', monospace;
+  font-family: 'Orbitron', 'Noto Serif Myanmar', 'Noto Sans Myanmar', monospace;
+}
+
+/* Crisp Unclipped Myanmar & Latin Lottery Numeral Display */
+.prize-num-display {
+  font-family: 'JetBrains Mono', 'Noto Serif Myanmar', 'Pyidaungsu', 'Noto Sans Myanmar', monospace;
+  line-height: 1.55 !important;
+  padding-top: 0.12em;
+  padding-bottom: 0.22em;
+  font-weight: 700;
 }
 
 .text-gold-led {

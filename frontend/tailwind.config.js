@@ -41,7 +41,7 @@ export default {
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', 'Outfit', '"Noto Sans Myanmar"', 'sans-serif'],
-        mono: ['"JetBrains Mono"', '"Noto Sans Myanmar"', 'monospace'],
+        mono: ['"JetBrains Mono"', '"Noto Serif Myanmar"', '"Pyidaungsu"', '"Noto Sans Myanmar"', 'monospace'],
         serif: ['Cinzel', '"Noto Sans Myanmar"', 'serif']
       },
       boxShadow: {
