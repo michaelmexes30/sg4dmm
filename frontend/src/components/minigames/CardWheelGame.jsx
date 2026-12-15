@@ -916,7 +916,7 @@ export default function CardWheelGame({ onOpenDeposit, onBack, onBalanceChange }
                         strokeWidth="0.4"
                         fontSize="11.5"
                         fontWeight="900"
-                        fontFamily="Outfit, Padauk, sans-serif"
+                        fontFamily="Outfit, Noto Sans Myanmar, sans-serif"
                         textAnchor="middle"
                         dominantBaseline="central"
                         transform={`rotate(${angle}, ${tx}, ${ty})`}

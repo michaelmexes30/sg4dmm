@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
+import HomeView from './components/HomeView';
+import QuickBetSheet from './components/QuickBetSheet';
 import GameCapsuleCarousel from './components/GameCapsuleCarousel';
 import BettingForm from './components/BettingForm';
 import Betting2DForm from './components/Betting2DForm';
@@ -17,7 +19,7 @@ import AuthModal from './components/AuthModal';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 import { apiClient } from './api/client';
-import { Award, ReceiptText, LineChart, Sparkles, PlusCircle, User, ShieldCheck } from 'lucide-react';
+import { Home, Award, ReceiptText, Plus, User } from 'lucide-react';
 
 export default function App() {
   const { user, loading: authLoading, isAuthModalOpen, setIsAuthModalOpen } = useAuth();
@@ -43,14 +45,29 @@ export default function App() {
     )) {
       return 'admin';
     }
-    return 'betting';
+    return 'home';
   });
   const [isDepositOpen, setIsDepositOpen] = useState(false);
+  const [isQuickBetOpen, setIsQuickBetOpen] = useState(false);
+  const [quickPickPrefill, setQuickPickPrefill] = useState({ game: null, number: '', nonce: 0 });
   const [slipItems, setSlipItems] = useState([]);
   const [activeDraw, setActiveDraw] = useState(null);
   const [availableDraws, setAvailableDraws] = useState([]);
   const [selectedDrawIds, setSelectedDrawIds] = useState([]);
   const [targetSlipCode, setTargetSlipCode] = useState(null);
+
+  const handleSelectGame = (gameKey) => {
+    setActiveGame(gameKey);
+    setActiveTab('betting');
+    setIsQuickBetOpen(false);
+  };
+
+  const handleQuickPickBet = (gameKey, rawNum) => {
+    setQuickPickPrefill({ game: gameKey, number: rawNum, nonce: Date.now() });
+    setActiveGame(gameKey);
+    setActiveTab('betting');
+    setIsQuickBetOpen(false);
+  };
 
   const handleNavigateToSlip = (slipCode) => {
     setTargetSlipCode(slipCode);
@@ -157,7 +174,7 @@ export default function App() {
   // 2. PLAYER ROUTING: Regular players who are not logged in see Player Login
   if (!user) {
     return (
-      <div className="min-h-screen bg-dark-bg text-gray-100 flex flex-col font-['Outfit','Padauk',sans-serif]">
+      <div className="min-h-screen bg-dark-bg text-gray-100 flex flex-col font-['Outfit','Noto_Sans_Myanmar',sans-serif]">
         <AuthModal
           isOpen={true}
           onClose={() => {}}
@@ -168,7 +185,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-dark-bg text-gray-100 flex flex-col font-['Outfit','Padauk',sans-serif]">
+    <div className="min-h-screen bg-dark-bg text-gray-100 flex flex-col font-['Outfit','Noto_Sans_Myanmar',sans-serif]">
       
       {/* Top Navbar with Golden Peacock Branding */}
       <Navbar
@@ -181,6 +198,18 @@ export default function App() {
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-safe-nav lg:pb-8">
         
+        {/* TAB 0: Home Hub */}
+        {activeTab === 'home' && (
+          <HomeView
+            activeDraw={activeDraw}
+            availableDraws={availableDraws}
+            onSelectGame={handleSelectGame}
+            onQuickPickBet={handleQuickPickBet}
+            onOpenDeposit={() => setIsDepositOpen(true)}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+
         {/* TAB 1: Betting View with Floating Capsule Game Selector */}
         {activeTab === 'betting' && (
           <div className="space-y-4 sm:space-y-6">
@@ -199,6 +228,8 @@ export default function App() {
                     availableDraws={availableDraws}
                     selectedDrawIds={selectedDrawIds}
                     setSelectedDrawIds={setSelectedDrawIds}
+                    prefillNumber={quickPickPrefill.game === '4D' ? quickPickPrefill.number : ''}
+                    prefillNonce={quickPickPrefill.game === '4D' ? quickPickPrefill.nonce : 0}
                   />
                 </div>
 
@@ -227,6 +258,8 @@ export default function App() {
                 onBetPlaced={() => {
                   loadDraws();
                 }}
+                prefillNumber={quickPickPrefill.game === '2D' ? quickPickPrefill.number : ''}
+                prefillNonce={quickPickPrefill.game === '2D' ? quickPickPrefill.nonce : 0}
               />
             )}
 
@@ -275,20 +308,26 @@ export default function App() {
 
       </main>
 
-      {/* Mobile Bottom Navigation Bar: "4D Bet" "Results" "+" "Slips" "Profile" */}
+      {/* Mobile Bottom Navigation Bar: [Home] [Results] [(+) Bet] [Slips] [Profile] */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-dark-surface/95 backdrop-blur-xl border-t border-gold-700/60 px-3 pt-2 safe-area-bottom flex items-center justify-around shadow-2xl">
         <button
-          onClick={() => setActiveTab('betting')}
+          onClick={() => {
+            setIsQuickBetOpen(false);
+            setActiveTab('home');
+          }}
           className={`flex flex-col items-center py-1 px-2 rounded-lg text-xs font-bold transition-colors ${
-            activeTab === 'betting' ? 'text-gold-400' : 'text-gray-400'
+            activeTab === 'home' ? 'text-gold-400' : 'text-gray-400'
           }`}
         >
-          <Sparkles className="w-5 h-5 mb-0.5" />
-          <span>{t('tabBetting')}</span>
+          <Home className="w-5 h-5 mb-0.5" />
+          <span>{t('tabHome')}</span>
         </button>
 
         <button
-          onClick={() => setActiveTab('results')}
+          onClick={() => {
+            setIsQuickBetOpen(false);
+            setActiveTab('results');
+          }}
           className={`flex flex-col items-center py-1 px-2 rounded-lg text-xs font-bold transition-colors ${
             activeTab === 'results' ? 'text-gold-400' : 'text-gray-400'
           }`}
@@ -297,17 +336,36 @@ export default function App() {
           <span>{t('tabResults')}</span>
         </button>
 
-        {/* Center Quick Action (+) Button: Unified Wallet (Top Up & Withdraw) */}
-        <button
-          onClick={() => setIsDepositOpen(true)}
-          title="Top Up & Withdraw (+)"
-          className="flex flex-col items-center justify-center w-12 h-12 -mt-5 rounded-full gold-gradient-btn text-dark-bg shadow-gold hover:shadow-gold-lg transition-transform active:scale-95 cursor-pointer"
-        >
-          <PlusCircle className="w-6 h-6 text-dark-bg" />
-        </button>
+        {/* Center Quick Action (+) Button: Quick Game Picker Sheet for Betting */}
+        <div className="flex flex-col items-center">
+          <button
+            onClick={() => setIsQuickBetOpen((prev) => !prev)}
+            title={t('tabBetting')}
+            aria-label={t('tabBetting')}
+            className={`flex items-center justify-center w-12 h-12 -mt-6 rounded-full gold-gradient-btn text-dark-bg shadow-gold hover:shadow-gold-lg transition-all active:scale-95 cursor-pointer ${
+              activeTab === 'betting' || isQuickBetOpen ? 'ring-2 ring-gold-300' : ''
+            }`}
+          >
+            <Plus
+              className={`w-6 h-6 text-dark-bg stroke-[2.75] transition-transform duration-200 ${
+                isQuickBetOpen ? 'rotate-45' : ''
+              }`}
+            />
+          </button>
+          <span
+            className={`text-[10px] font-extrabold mt-0.5 leading-none ${
+              activeTab === 'betting' || isQuickBetOpen ? 'text-gold-400' : 'text-gray-300'
+            }`}
+          >
+            {t('tabBetShort')}
+          </span>
+        </div>
 
         <button
-          onClick={() => setActiveTab('history')}
+          onClick={() => {
+            setIsQuickBetOpen(false);
+            setActiveTab('history');
+          }}
           className={`flex flex-col items-center py-1 px-2 rounded-lg text-xs font-bold transition-colors ${
             activeTab === 'history' ? 'text-gold-400' : 'text-gray-400'
           }`}
@@ -317,7 +375,10 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setActiveTab('profile')}
+          onClick={() => {
+            setIsQuickBetOpen(false);
+            setActiveTab('profile');
+          }}
           className={`flex flex-col items-center py-1 px-2 rounded-lg text-xs font-bold transition-colors ${
             activeTab === 'profile' ? 'text-gold-400' : 'text-gray-400'
           }`}
@@ -328,6 +389,13 @@ export default function App() {
       </nav>
 
       {/* Global Modals */}
+      <QuickBetSheet
+        isOpen={isQuickBetOpen}
+        onClose={() => setIsQuickBetOpen(false)}
+        onSelectGame={handleSelectGame}
+        activeDraw={activeDraw}
+      />
+
       <DepositModal
         isOpen={isDepositOpen}
         onClose={() => setIsDepositOpen(false)}

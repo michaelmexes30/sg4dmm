@@ -35,7 +35,9 @@ export const translations = {
     logout: "ထွက်ရန်",
 
     // Navigation Tabs
-    tabBetting: "၄လုံးထီ ထိုးရန်",
+    tabHome: "ပင်မ",
+    tabBetShort: "ထိုးရန်",
+    tabBetting: "ထီထိုးရန်",
     tabResults: "ထီပေါက်စဉ်",
     tabSlips: "ပြေစာများ",
     tabProfile: "မိမိအကောင့်",
@@ -299,7 +301,9 @@ export const translations = {
     logout: "Log Out",
 
     // Navigation Tabs
-    tabBetting: "4D Bet",
+    tabHome: "Home",
+    tabBetShort: "Bet",
+    tabBetting: "Lottery Bet",
     tabResults: "Results",
     tabSlips: "Slips",
     tabProfile: "Profile",

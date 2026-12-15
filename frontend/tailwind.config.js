@@ -40,8 +40,9 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', 'Outfit', 'Padauk', 'sans-serif'],
-        serif: ['Cinzel', 'serif']
+        sans: ['"Plus Jakarta Sans"', 'Outfit', '"Noto Sans Myanmar"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', '"Noto Sans Myanmar"', 'monospace'],
+        serif: ['Cinzel', '"Noto Sans Myanmar"', 'serif']
       },
       boxShadow: {
         'gold': '0 0 25px -4px rgba(212, 175, 55, 0.45)',

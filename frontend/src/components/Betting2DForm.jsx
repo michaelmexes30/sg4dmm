@@ -21,7 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { apiClient } from '../api/client';
 
-export default function Betting2DForm({ onOpenDeposit, onBetPlaced }) {
+export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumber = '', prefillNonce = 0 }) {
   const { user, refreshProfile } = useAuth();
   const { t, lang, num, formatMoney } = useLanguage();
 
@@ -46,6 +46,24 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced }) {
   useEffect(() => {
     load2DData();
   }, []);
+
+  useEffect(() => {
+    if (!prefillNumber || !prefillNonce || loading) return;
+    const rawStr = String(prefillNumber).trim();
+    if (!/^\d{1,2}$/.test(rawStr)) return;
+    const clean = rawStr.padStart(2, '0');
+    setNumberInput(clean);
+    const currentSess = activeDrawData?.sessions?.find(s => s.id === selectedSessionId) || activeDrawData?.sessions?.[0];
+    const closed = new Set(currentSess?.closed_numbers || []);
+    if (!closed.has(clean)) {
+      const amt = Number(stakeAmount) || 1000;
+      setSelectedNumbers(prev => {
+        const map = new Map(prev.map(i => [i.number, i.amount]));
+        map.set(clean, amt);
+        return Array.from(map.entries()).map(([number, amount]) => ({ number, amount }));
+      });
+    }
+  }, [prefillNumber, prefillNonce, loading]);
 
   const load2DData = async () => {
     try {

@@ -9,7 +9,9 @@ export default function BettingForm({
   activeDraw,
   availableDraws = [],
   selectedDrawIds = [],
-  setSelectedDrawIds = () => {}
+  setSelectedDrawIds = () => {},
+  prefillNumber = '',
+  prefillNonce = 0
 }) {
   const { t, lang, num, formatMoney, formatDigits } = useLanguage();
   const [number, setNumber] = useState('');
@@ -19,6 +21,15 @@ export default function BettingForm({
   const [errorMsg, setErrorMsg] = useState('');
   const [excludedCombos, setExcludedCombos] = useState([]);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!prefillNumber || !prefillNonce) return;
+    const clean = toEnglishDigits(String(prefillNumber)).replace(/[^0-9]/g, '').slice(0, 4);
+    if (clean.length === 4) {
+      setNumber(clean);
+      setBetType('ordinary');
+    }
+  }, [prefillNumber, prefillNonce]);
 
   // Toggle single draw day
   const handleToggleDraw = (drawId) => {

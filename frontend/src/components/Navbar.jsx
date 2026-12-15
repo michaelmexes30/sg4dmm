@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, toMyanmarDigits } from '../context/LanguageContext';
 import { 
+  Home,
   Clock, 
   Wallet, 
   PlusCircle, 
@@ -218,7 +219,7 @@ export default function Navbar({ activeTab, setActiveTab, onOpenDeposit, onNavig
         <div className="flex items-center justify-between h-16 sm:h-20">
           
           {/* Logo & Platform Name (Golden Peacock Theme) */}
-          <div className="flex items-center space-x-2 sm:space-x-3 cursor-pointer min-w-0" onClick={() => setActiveTab('betting')}>
+          <div className="flex items-center space-x-2 sm:space-x-3 cursor-pointer min-w-0" onClick={() => setActiveTab('home')}>
             <div className="relative w-9 h-9 sm:w-12 sm:h-12 md:w-14 md:h-14 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-200 p-[1.5px] sm:p-[2px] shadow-gold-sm flex items-center justify-center shrink-0">
               <div className="w-full h-full bg-dark-bg rounded-[10px] sm:rounded-[14px] flex items-center justify-center overflow-hidden p-0.5 sm:p-1">
                 <img
@@ -256,6 +257,17 @@ export default function Navbar({ activeTab, setActiveTab, onOpenDeposit, onNavig
 
           {/* Nav Tabs (Golden Accents) */}
           <nav className="hidden lg:flex items-center space-x-1.5">
+            <button
+              onClick={() => setActiveTab('home')}
+              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center space-x-1.5 ${
+                activeTab === 'home'
+                  ? 'bg-gradient-to-r from-gold-600 to-gold-500 text-dark-bg font-extrabold shadow-gold-sm'
+                  : 'text-gray-300 hover:text-gold-200 hover:bg-dark-hover'
+              }`}
+            >
+              <Home className="w-4 h-4" />
+              <span>{t('tabHome')}</span>
+            </button>
             <button
               onClick={() => setActiveTab('betting')}
               className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${

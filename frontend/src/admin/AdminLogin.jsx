@@ -56,7 +56,7 @@ export default function AdminLogin({ onLoginSuccess, onGoToPlayerApp }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6 font-['Outfit','Padauk',sans-serif] relative overflow-hidden select-none">
+    <div className="min-h-screen bg-[#070b14] text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6 font-['Outfit','Noto_Sans_Myanmar',sans-serif] relative overflow-hidden select-none">
       
       {/* Enterprise Cyber Tech Grid & Background Glows (Completely distinct from frontend Gold theme) */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#1e293b18_1px,transparent_1px),linear-gradient(to_bottom,#1e293b18_1px,transparent_1px)] bg-[size:32px_32px] pointer-events-none" />
