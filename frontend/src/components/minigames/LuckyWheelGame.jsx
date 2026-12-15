@@ -1,24 +1,26 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { sound } from '../../utils/soundEffects';
 import { Sparkles, Trophy, RotateCcw, Zap } from 'lucide-react';
 
 const SEGMENTS = [
-  { index: 0, multiplier: 0.0, label: '0x', desc: 'ကံမကောင်းပါ', color: '#dc2626', textColor: '#ffffff' },
-  { index: 1, multiplier: 0.5, label: '0.5x', desc: 'တစ်ဝက်', color: '#ea580c', textColor: '#ffffff' },
-  { index: 2, multiplier: 1.2, label: '1.2x', desc: '၁.၂ ဆ', color: '#2563eb', textColor: '#ffffff' },
-  { index: 3, multiplier: 1.5, label: '1.5x', desc: '၁.၅ ဆ', color: '#059669', textColor: '#ffffff' },
-  { index: 4, multiplier: 2.0, label: '2.0x', desc: '၂ ဆ', color: '#7c3aed', textColor: '#ffffff' },
-  { index: 5, multiplier: 3.0, label: '3.0x', desc: '၃ ဆ', color: '#db2777', textColor: '#ffffff' },
-  { index: 6, multiplier: 5.0, label: '5.0x', desc: '၅ ဆ', color: '#0891b2', textColor: '#ffffff' },
-  { index: 7, multiplier: 10.0, label: '10x', desc: 'JACKPOT!', color: '#eab308', textColor: '#000000' },
+  { index: 0, multiplier: 0.0, label: '0x', descMm: 'ကံမကောင်းပါ', descEn: 'No Luck', color: '#dc2626', textColor: '#ffffff' },
+  { index: 1, multiplier: 0.5, label: '0.5x', descMm: 'တစ်ဝက်', descEn: 'Half Back', color: '#ea580c', textColor: '#ffffff' },
+  { index: 2, multiplier: 1.2, label: '1.2x', descMm: '၁.၂ ဆ', descEn: '1.2x Win', color: '#2563eb', textColor: '#ffffff' },
+  { index: 3, multiplier: 1.5, label: '1.5x', descMm: '၁.၅ ဆ', descEn: '1.5x Win', color: '#059669', textColor: '#ffffff' },
+  { index: 4, multiplier: 2.0, label: '2.0x', descMm: '၂ ဆ', descEn: '2.0x Win', color: '#7c3aed', textColor: '#ffffff' },
+  { index: 5, multiplier: 3.0, label: '3.0x', descMm: '၃ ဆ', descEn: '3.0x Win', color: '#db2777', textColor: '#ffffff' },
+  { index: 6, multiplier: 5.0, label: '5.0x', descMm: '၅ ဆ', descEn: '5.0x Win', color: '#0891b2', textColor: '#ffffff' },
+  { index: 7, multiplier: 10.0, label: '10x', descMm: 'JACKPOT!', descEn: 'JACKPOT!', color: '#eab308', textColor: '#000000' },
 ];
 
 const PRESET_STAKES = [100, 200, 500, 1000, 2000, 5000, 10000];
 
 export default function LuckyWheelGame({ onOpenDeposit, onBalanceChange }) {
   const { user, refreshProfile } = useAuth();
+  const { lang, formatMoney } = useLanguage();
   const [stake, setStake] = useState(500);
   const [spinning, setSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
@@ -31,7 +33,11 @@ export default function LuckyWheelGame({ onOpenDeposit, onBalanceChange }) {
   const handleSpin = async () => {
     if (spinning) return;
     if ((user?.balance || 0) < stake) {
-      setErrorMsg('လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန်');
+      setErrorMsg(
+        lang === 'mm'
+          ? 'လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန်'
+          : 'Insufficient balance. Please top up to play.'
+      );
       return;
     }
 
@@ -77,7 +83,7 @@ export default function LuckyWheelGame({ onOpenDeposit, onBalanceChange }) {
     } catch (err) {
       clearInterval(tickIntervalRef.current);
       setSpinning(false);
-      setErrorMsg(err.message || 'လှည့်၍ မရပါခင်ဗျာ');
+      setErrorMsg(err.message || (lang === 'mm' ? 'လှည့်၍ မရပါခင်ဗျာ' : 'Failed to spin the wheel'));
     }
   };
 
@@ -171,10 +177,14 @@ export default function LuckyWheelGame({ onOpenDeposit, onBalanceChange }) {
               : 'bg-rose-500/20 border-rose-500/50 text-rose-300'
           }`}>
             <div className="text-xl font-black">
-              {lastResult.multiplier >= 1.0 ? `🎉 ${lastResult.label} ပေါက်ပါသည်!` : '😢 နောက်တစ်ကြိမ် ထပ်မံကံစမ်းပါ'}
+              {lastResult.multiplier >= 1.0
+                ? (lang === 'mm' ? `🎉 ${lastResult.label} ပေါက်ပါသည်!` : `🎉 You hit ${lastResult.label}!`)
+                : (lang === 'mm' ? '😢 နောက်တစ်ကြိမ် ထပ်မံကံစမ်းပါ' : '😢 Better luck next spin!')}
             </div>
             <div className="text-xs text-slate-300 mt-1">
-              ရရှိငွေ: <strong className="text-white text-sm font-mono font-bold">+{lastResult.payout.toLocaleString()} ကျပ်</strong> (မြှောက်ဖော်ကိန်း: {lastResult.multiplier}x)
+              {lang === 'mm' ? 'ရရှိငွေ:' : 'Payout:'}{' '}
+              <strong className="text-white text-sm font-mono font-bold">+{formatMoney(lastResult.payout)}</strong>{' '}
+              ({lang === 'mm' ? 'မြှောက်ဖော်ကိန်း:' : 'Multiplier:'} {lastResult.multiplier}x)
             </div>
           </div>
         )}
@@ -190,7 +200,7 @@ export default function LuckyWheelGame({ onOpenDeposit, onBalanceChange }) {
       {/* Stake Selection & Controls Area */}
       <div className="bg-dark-card border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
         <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
-          <span>ထိုးကြေးငွေ ရွေးချယ်ပါ (Bet Amount):</span>
+          <span>{lang === 'mm' ? 'ထိုးကြေးငွေ ရွေးချယ်ပါ (Bet Amount):' : 'Select Bet Amount:'}</span>
           <span className="text-amber-400 font-mono text-sm font-black">{stake.toLocaleString()} MMK</span>
         </div>
 
@@ -220,7 +230,7 @@ export default function LuckyWheelGame({ onOpenDeposit, onBalanceChange }) {
             onClick={onOpenDeposit}
             className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-sm uppercase tracking-wider shadow-lg shadow-amber-950 cursor-pointer flex items-center justify-center gap-2"
           >
-            <span>ငွေဖြည့်သွင်းမည် (Top Up to Play)</span>
+            <span>{lang === 'mm' ? 'ငွေဖြည့်သွင်းမည် (Top Up to Play)' : 'Top Up Wallet to Play'}</span>
           </button>
         ) : (
           <button
@@ -231,12 +241,12 @@ export default function LuckyWheelGame({ onOpenDeposit, onBalanceChange }) {
             {spinning ? (
               <>
                 <RotateCcw className="w-5 h-5 animate-spin" />
-                <span>ဘီးလည်နေပါသည်...</span>
+                <span>{lang === 'mm' ? 'ဘီးလည်နေပါသည်...' : 'Spinning Wheel...'}</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-5 h-5 fill-slate-950" />
-                <span>ဘီးလှည့်မည် (SPIN - {stake.toLocaleString()} MMK)</span>
+                <span>{lang === 'mm' ? `ဘီးလှည့်မည် (SPIN - ${stake.toLocaleString()} MMK)` : `SPIN (${stake.toLocaleString()} MMK)`}</span>
               </>
             )}
           </button>

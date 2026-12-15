@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { 
   ChevronLeft, 
   Volume2, 
@@ -200,6 +201,7 @@ const audio = new ArcadeAudioEngine();
 
 export default function CardWheelGame({ onOpenDeposit, onBack, onBalanceChange }) {
   const { user, refreshProfile } = useAuth();
+  const { lang } = useLanguage();
 
   // Selected chip amount for placing bets
   const [selectedChip, setSelectedChip] = useState(100);
@@ -423,13 +425,17 @@ export default function CardWheelGame({ onOpenDeposit, onBack, onBalanceChange }
   const handleSpin = async () => {
     if (spinning) return;
     if (totalStake <= 0) {
-      setErrorMessage('ကျေးဇူးပြု၍ လောင်းကြေး အရင်ရွေးချယ်ပါ (Place a bet first)');
+      setErrorMessage(
+        lang === 'mm'
+          ? 'ကျေးဇူးပြု၍ လောင်းကြေး အရင်ရွေးချယ်ပါ (Place a bet first)'
+          : 'Please place a bet first'
+      );
       return;
     }
 
     const currentBal = Number(user?.balance || 0);
     if (currentBal < totalStake) {
-      setErrorMessage('လက်ကျန်ငွေ မလုံလောက်ပါ (Insufficient balance)');
+      setErrorMessage(lang === 'mm' ? 'လက်ကျန်ငွေ မလုံလောက်ပါ (Insufficient balance)' : 'Insufficient balance');
       if (onOpenDeposit) onOpenDeposit();
       return;
     }
@@ -1191,7 +1197,9 @@ export default function CardWheelGame({ onOpenDeposit, onBack, onBalanceChange }
             </div>
 
             <div className="mt-1.5 text-center text-[9px] text-emerald-300/70 font-sans tracking-wide">
-              💡 ထိုးထားသော အကွက်ကို 0.8 စက္ကန့် ဖိထားလျှင် ထိုအကွက်၏ ထိုးကြေးကို ဖျက်နိုင်ပါသည်
+              {lang === 'mm'
+                ? '💡 ထိုးထားသော အကွက်ကို 0.8 စက္ကန့် ဖိထားလျှင် ထိုအကွက်၏ ထိုးကြေးကို ဖျက်နိုင်ပါသည်'
+                : '💡 Long-press any bet cell (0.8s) to clear its bet'}
             </div>
           </div>
 
@@ -1238,7 +1246,9 @@ export default function CardWheelGame({ onOpenDeposit, onBack, onBalanceChange }
             ) : (
               <div className="flex items-center justify-center gap-2 mb-1">
                 <span className="text-[10px] font-mono px-2.5 py-0.5 rounded bg-rose-950/80 border border-rose-500/70 text-rose-200 font-bold">
-                  🔴 1st Spin: CUSH (0) — 2nd Spin မရှိပါ (Round Ended)
+                  {lang === 'mm'
+                    ? '🔴 1st Spin: CUSH (0) — 2nd Spin မရှိပါ (Round Ended)'
+                    : '🔴 1st Spin: CUSH (0) — No 2nd Spin (Round Ended)'}
                 </span>
               </div>
             )}
@@ -1265,7 +1275,11 @@ export default function CardWheelGame({ onOpenDeposit, onBack, onBalanceChange }
             ) : (
               <div>
                 {!lastWinResult.spin_2 ? (
-                  <>1st Spin တွင် <span className="font-bold text-rose-300">[CUSH 0]</span> ကျသွားပါသဖြင့် 2nd Spin မရှိပါ။ CUSH ထိုးထားမှသာ အနိုင်ရပါမည်။</>
+                  lang === 'mm' ? (
+                    <>1st Spin တွင် <span className="font-bold text-rose-300">[CUSH 0]</span> ကျသွားပါသဖြင့် 2nd Spin မရှိပါ။ CUSH ထိုးထားမှသာ အနိုင်ရပါမည်။</>
+                  ) : (
+                    <>1st Spin landed on <span className="font-bold text-rose-300">[CUSH 0]</span>, ending the round immediately. Only CUSH bets win.</>
+                  )
                 ) : (
                   <>Spins landed on <span className="font-bold text-white">[{lastWinResult.spin_1?.hit_rank || '-'}]</span> and <span className="font-bold text-white">[{lastWinResult.spin_2?.hit_rank || '-'}]</span>. Better luck next spin!</>
                 )}
@@ -1392,37 +1406,57 @@ export default function CardWheelGame({ onOpenDeposit, onBack, onBalanceChange }
 
             <div className="py-4 space-y-3 text-xs leading-relaxed text-slate-300">
               <div className="p-2.5 rounded-xl bg-black/40 border border-amber-900/40 space-y-1">
-                <span className="font-bold text-amber-300 block">🎰 ၂၄ ကွက် Roulette ဘီး:</span>
+                <span className="font-bold text-amber-300 block">
+                  {lang === 'mm' ? '🎰 ၂၄ ကွက် Roulette ဘီး:' : '🎰 24-Slot Royal Wheel:'}
+                </span>
                 <p>
-                  ဘီးပေါ်တွင် [0] အနီရောင် ၂ ကွက်၊ [2 မှ 9] အစိမ်းရောင် နှင့် [J, Q, K] တော်ဝင်အပြာရောင် (Royal Blue) စုစုပေါင်း ၂၄ ကွက် တိတိ ပါဝင်ပါသည်။
+                  {lang === 'mm'
+                    ? 'ဘီးပေါ်တွင် [0] အနီရောင် ၂ ကွက်၊ [2 မှ 9] အစိမ်းရောင် နှင့် [J, Q, K] တော်ဝင်အပြာရောင် (Royal Blue) စုစုပေါင်း ၂၄ ကွက် တိတိ ပါဝင်ပါသည်။'
+                    : 'Features 24 slots: two red [0] CUSH slots, emerald [2–9] cards, and royal blue [J, Q, K] cards.'}
                 </p>
               </div>
 
               <div className="p-2.5 rounded-xl bg-black/40 border border-amber-900/40 space-y-1">
-                <span className="font-bold text-sky-400 block">🔄 ၁ ကြိမ်ထိုးလျှင် ၂ ကြိမ် လှည့်ပေးခြင်း (Double Spin):</span>
+                <span className="font-bold text-sky-400 block">
+                  {lang === 'mm' ? '🔄 ၁ ကြိမ်ထိုးလျှင် ၂ ကြိမ် လှည့်ပေးခြင်း (Double Spin):' : '🔄 Double Spin Per Bet:'}
+                </span>
                 <p>
-                  ပထမအလှည့် (Spin 1) တွင် ရိုးရိုးကတ် (2 မှ K) ကျပါက <strong>ဒုတိယအလှည့် (Spin 2)</strong> ကို အလိုအလျောက် ဆက်လက်လှည့်ပေးပါမည်။
+                  {lang === 'mm'
+                    ? <>ပထမအလှည့် (Spin 1) တွင် ရိုးရိုးကတ် (2 မှ K) ကျပါက <strong>ဒုတိယအလှည့် (Spin 2)</strong> ကို အလိုအလျောက် ဆက်လက်လှည့်ပေးပါမည်။</>
+                    : <>If Spin 1 lands on a regular card (2–K), an automatic <strong>Spin 2</strong> follows right away.</>}
                 </p>
               </div>
 
               <div className="p-2.5 rounded-xl bg-black/40 border border-amber-900/40 space-y-1">
-                <span className="font-bold text-emerald-400 block">⭐ ရိုးရိုး ၁ ကြိမ် ပေါက်ဆု (Standard 5x):</span>
+                <span className="font-bold text-emerald-400 block">
+                  {lang === 'mm' ? '⭐ ရိုးရိုး ၁ ကြိမ် ပေါက်ဆု (Standard 5x):' : '⭐ Standard Single Hit (5x):'}
+                </span>
                 <p>
-                  လှည့်ပေးသော ၂ ကြိမ်အနက် ၁ ကြိမ် မိမိထိုးထားသော ကတ်ဂဏန်း ပေါက်ပါက ထိုးကြေး၏ <strong>၅ ဆ (5x)</strong> ရရှိပါမည်။
+                  {lang === 'mm'
+                    ? <>လှည့်ပေးသော ၂ ကြိမ်အနက် ၁ ကြိမ် မိမိထိုးထားသော ကတ်ဂဏန်း ပေါက်ပါက ထိုးကြေး၏ <strong>၅ ဆ (5x)</strong> ရရှိပါမည်။</>
+                    : <>Matching your chosen card on one of the two spins pays <strong>5x</strong> your stake.</>}
                 </p>
               </div>
 
               <div className="p-2.5 rounded-xl bg-black/40 border border-amber-900/40 space-y-1">
-                <span className="font-bold text-amber-400 block">🔥 TIE ပေါက်ဆု (Double Hit 49x):</span>
+                <span className="font-bold text-amber-400 block">
+                  {lang === 'mm' ? '🔥 TIE ပေါက်ဆု (Double Hit 49x):' : '🔥 Double TIE Hit (49x):'}
+                </span>
                 <p>
-                  လှည့်ပေးသော ၂ ကြိမ်စလုံး မိမိထိုးထားသော ကတ်ဂဏန်းအတိုင်း <strong>ထပ်တူ အတူတူကျပါက (ဥပမာ: 7-7)</strong> အလျော်ငွေသည် <strong>၄၉ ဆ (49x)</strong> အပြည့် ရရှိပါမည်!
+                  {lang === 'mm'
+                    ? <>လှည့်ပေးသော ၂ ကြိမ်စလုံး မိမိထိုးထားသော ကတ်ဂဏန်းအတိုင်း <strong>ထပ်တူ အတူတူကျပါက (ဥပမာ: 7-7)</strong> အလျော်ငွေသည် <strong>၄၉ ဆ (49x)</strong> အပြည့် ရရှိပါမည်!</>
+                    : <>If BOTH spins land on your chosen card (e.g. <strong>7-7</strong>), you win the mega <strong>49x</strong> payout!</>}
                 </p>
               </div>
 
               <div className="p-2.5 rounded-xl bg-black/40 border border-amber-900/40 space-y-1">
-                <span className="font-bold text-rose-400 block">🛡️ CUSH (0) စည်းမျဉ်း:</span>
+                <span className="font-bold text-rose-400 block">
+                  {lang === 'mm' ? '🛡️ CUSH (0) စည်းမျဉ်း:' : '🛡️ CUSH (0) Rule:'}
+                </span>
                 <p>
-                  <strong>ပထမအလှည့် (Spin 1) တွင် CUSH (0) ကျသွားပါက 2nd Spin မရှိတော့ဘဲ ပွဲပြီးဆုံးပါမည်။</strong> CUSH အကွက် ထိုးထားသူများသာ ထိုးထားသည့်အဆ (<strong>11x</strong>) ရရှိပါမည်။ (2nd Spin တွင် 0 ကျပါက 1st Spin ကတ် 5x နှင့် CUSH 11x ရရှိပါမည်။)
+                  {lang === 'mm'
+                    ? <><strong>ပထမအလှည့် (Spin 1) တွင် CUSH (0) ကျသွားပါက 2nd Spin မရှိတော့ဘဲ ပွဲပြီးဆုံးပါမည်။</strong> CUSH အကွက် ထိုးထားသူများသာ ထိုးထားသည့်အဆ (<strong>11x</strong>) ရရှိပါမည်။ (2nd Spin တွင် 0 ကျပါက 1st Spin ကတ် 5x နှင့် CUSH 11x ရရှိပါမည်။)</>
+                    : <><strong>If Spin 1 lands on CUSH (0), the round ends immediately with no 2nd spin.</strong> Only CUSH bets win (<strong>11x</strong>). If 0 lands on Spin 2, Spin 1 (5x) and CUSH (11x) both pay.</>}
                 </p>
               </div>
             </div>
@@ -1431,7 +1465,7 @@ export default function CardWheelGame({ onOpenDeposit, onBack, onBalanceChange }
               onClick={() => setShowRuleModal(false)}
               className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg transition-all"
             >
-              နားလည်ပါပြီ (GOT IT)
+              {lang === 'mm' ? 'နားလည်ပါပြီ (GOT IT)' : 'GOT IT'}
             </button>
           </div>
         </div>

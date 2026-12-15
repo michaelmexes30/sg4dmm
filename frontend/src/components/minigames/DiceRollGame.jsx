@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { sound } from '../../utils/soundEffects';
 import { Sparkles, RotateCcw, Dices } from 'lucide-react';
 
@@ -47,6 +48,7 @@ function DieFace({ value, rolling, delay = '0s' }) {
 
 export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
   const { user, refreshProfile } = useAuth();
+  const { lang, formatMoney } = useLanguage();
   const [stake, setStake] = useState(500);
   const [choice, setChoice] = useState('BIG'); // 'SMALL' | 'BIG' | 'TRIPLE'
   const [rolling, setRolling] = useState(false);
@@ -57,7 +59,11 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
   const handleRoll = async () => {
     if (rolling) return;
     if ((user?.balance || 0) < stake) {
-      setErrorMsg('လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန်');
+      setErrorMsg(
+        lang === 'mm'
+          ? 'လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန်'
+          : 'Insufficient balance. Please top up to play.'
+      );
       return;
     }
 
@@ -89,7 +95,7 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
 
     } catch (err) {
       setRolling(false);
-      setErrorMsg(err.message || 'ခလောက်၍ မရပါခင်ဗျာ');
+      setErrorMsg(err.message || (lang === 'mm' ? 'ခလောက်၍ မရပါခင်ဗျာ' : 'Failed to roll dice'));
     }
   };
 
@@ -112,7 +118,7 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
 
           {/* Sum badge */}
           <div className="mt-5 px-4 py-1.5 rounded-full bg-slate-950/80 border border-emerald-500/40 text-emerald-300 font-mono text-xs font-bold flex items-center gap-2 shadow-lg">
-            <span>ပေါင်းလဒ် (Sum):</span>
+            <span>{lang === 'mm' ? 'ပေါင်းလဒ် (Sum):' : 'Sum:'}</span>
             <span className="text-white text-sm font-black">{rolling ? '??' : totalSum}</span>
             {!rolling && (
               <span className={`text-[10px] px-2 py-0.5 rounded font-black ${
@@ -123,10 +129,10 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
                   : 'bg-rose-500 text-white'
               }`}>
                 {diceValues[0] === diceValues[1] && diceValues[1] === diceValues[2]
-                  ? '⭐ အပူး (TRIPLE)'
+                  ? (lang === 'mm' ? '⭐ အပူး (TRIPLE)' : '⭐ TRIPLE')
                   : totalSum <= 10
-                  ? '🔵 အသေး (SMALL)'
-                  : '🔴 အကြီး (BIG)'}
+                  ? (lang === 'mm' ? '🔵 အသေး (SMALL)' : '🔵 SMALL')
+                  : (lang === 'mm' ? '🔴 အကြီး (BIG)' : '🔴 BIG')}
               </span>
             )}
           </div>
@@ -146,7 +152,7 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
                 : 'bg-dark-bg/80 text-slate-300 hover:text-white border border-slate-800'
             }`}
           >
-            <span className="text-xs sm:text-sm">🔵 အသေး (Small)</span>
+            <span className="text-xs sm:text-sm">{lang === 'mm' ? '🔵 အသေး (Small)' : '🔵 SMALL'}</span>
             <span className="text-[10px] text-blue-200/80 font-mono">4 - 10 | 2.0x</span>
           </button>
 
@@ -162,7 +168,7 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
                 : 'bg-dark-bg/80 text-slate-300 hover:text-white border border-slate-800'
             }`}
           >
-            <span className="text-xs sm:text-sm">🔴 အကြီး (Big)</span>
+            <span className="text-xs sm:text-sm">{lang === 'mm' ? '🔴 အကြီး (Big)' : '🔴 BIG'}</span>
             <span className="text-[10px] text-rose-200/80 font-mono">11 - 17 | 2.0x</span>
           </button>
 
@@ -178,8 +184,10 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
                 : 'bg-dark-bg/80 text-slate-300 hover:text-white border border-slate-800'
             }`}
           >
-            <span className="text-xs sm:text-sm">⭐ အပူး (Triple)</span>
-            <span className="text-[10px] text-amber-950 font-mono font-black">၃ လုံးတူ | 30.0x</span>
+            <span className="text-xs sm:text-sm">{lang === 'mm' ? '⭐ အပူး (Triple)' : '⭐ TRIPLE'}</span>
+            <span className="text-[10px] text-amber-950 font-mono font-black">
+              {lang === 'mm' ? '၃ လုံးတူ | 30.0x' : 'Any 3 Same | 30.0x'}
+            </span>
           </button>
         </div>
 
@@ -191,12 +199,14 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
               : 'bg-rose-500/20 border-rose-500/50 text-rose-300'
           }`}>
             <div className="text-xl font-black">
-              {lastResult.is_win ? '🎉 ဂုဏ်ယူပါသည်! အနိုင်ရရှိပါသည်' : '😢 မှန်းဆချက် လွဲသွားပါသည်'}
+              {lastResult.is_win
+                ? (lang === 'mm' ? '🎉 ဂုဏ်ယူပါသည်! အနိုင်ရရှိပါသည်' : '🎉 Congratulations! You Won!')
+                : (lang === 'mm' ? '😢 မှန်းဆချက် လွဲသွားပါသည်' : '😢 Better luck next roll!')}
             </div>
             <div className="text-xs text-slate-300 mt-1">
-              ကျရောက်ဂဏန်း: <strong className="text-white text-sm font-mono font-bold">{lastResult.dice.join(' + ')} = {lastResult.sum}</strong>
+              {lang === 'mm' ? 'ကျရောက်ဂဏန်း:' : 'Dice:'} <strong className="text-white text-sm font-mono font-bold">{lastResult.dice.join(' + ')} = {lastResult.sum}</strong>
               {lastResult.is_win && (
-                <> | ရရှိငွေ: <strong className="text-emerald-400 font-mono font-bold">+{lastResult.payout.toLocaleString()} ကျပ်</strong> ({lastResult.multiplier}x)</>
+                <> | {lang === 'mm' ? 'ရရှိငွေ:' : 'Payout:'} <strong className="text-emerald-400 font-mono font-bold">+{formatMoney(lastResult.payout)}</strong> ({lastResult.multiplier}x)</>
               )}
             </div>
           </div>
@@ -212,7 +222,7 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
       {/* Stake Selection & Controls Area */}
       <div className="bg-dark-card border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
         <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
-          <span>ထိုးကြေးငွေ ရွေးချယ်ပါ (Bet Amount):</span>
+          <span>{lang === 'mm' ? 'ထိုးကြေးငွေ ရွေးချယ်ပါ (Bet Amount):' : 'Select Bet Amount:'}</span>
           <span className="text-amber-400 font-mono text-sm font-black">{stake.toLocaleString()} MMK</span>
         </div>
 
@@ -242,7 +252,7 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
             onClick={onOpenDeposit}
             className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-sm uppercase tracking-wider shadow-lg shadow-amber-950 cursor-pointer flex items-center justify-center gap-2"
           >
-            <span>ငွေဖြည့်သွင်းမည် (Top Up to Play)</span>
+            <span>{lang === 'mm' ? 'ငွေဖြည့်သွင်းမည် (Top Up to Play)' : 'Top Up Wallet to Play'}</span>
           </button>
         ) : (
           <button
@@ -253,12 +263,12 @@ export default function DiceRollGame({ onOpenDeposit, onBalanceChange }) {
             {rolling ? (
               <>
                 <RotateCcw className="w-5 h-5 animate-spin" />
-                <span>အန်စာတုံး ခလောက်နေပါသည်...</span>
+                <span>{lang === 'mm' ? 'အန်စာတုံး ခလောက်နေပါသည်...' : 'Rolling Dice...'}</span>
               </>
             ) : (
               <>
                 <Dices className="w-5 h-5" />
-                <span>ခလောက်မည် (ROLL - {stake.toLocaleString()} MMK)</span>
+                <span>{lang === 'mm' ? `ခလောက်မည် (ROLL - ${stake.toLocaleString()} MMK)` : `ROLL (${stake.toLocaleString()} MMK)`}</span>
               </>
             )}
           </button>

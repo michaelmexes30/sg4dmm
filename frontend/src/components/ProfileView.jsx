@@ -459,7 +459,9 @@ export default function ProfileView({ onOpenWallet, onOpenAdmin }) {
                   <span>{copiedCode ? (lang === 'mm' ? 'ကူးပြီး' : 'Copied') : (lang === 'mm' ? 'ကူးမည်' : 'Copy')}</span>
                 </button>
               </div>
-              <p className="text-[10px] text-gray-400 mt-1">ကစားသူများ အကောင့်ဖွင့်ရာတွင် အသုံးပြုရန်</p>
+              <p className="text-[10px] text-gray-400 mt-1">
+                {lang === 'mm' ? 'ကစားသူများ အကောင့်ဖွင့်ရာတွင် အသုံးပြုရန်' : 'Share with players to register under you'}
+              </p>
             </div>
 
             {/* Card 2: When credit enabled -> Deposit & Credit Limit | When credit suspended -> Wallet Balance */}
@@ -470,7 +472,8 @@ export default function ProfileView({ onOpenWallet, onOpenAdmin }) {
                   {num((agentData?.credit_limit || 0).toLocaleString())} <span className="text-xs text-gray-400 font-normal">Ks</span>
                 </p>
                 <p className="text-[10px] text-gray-400 mt-1">
-                  စပေါ်ငွေ: <span className="text-amber-300 font-mono font-bold">{num((agentData?.security_deposit || 0).toLocaleString())} Ks</span>
+                  {lang === 'mm' ? 'စပေါ်ငွေ:' : 'Security Deposit:'}{' '}
+                  <span className="text-amber-300 font-mono font-bold">{num((agentData?.security_deposit || 0).toLocaleString())} {lang === 'mm' ? 'ကျပ်' : 'MMK'}</span>
                 </p>
               </div>
             ) : (
@@ -493,7 +496,7 @@ export default function ProfileView({ onOpenWallet, onOpenAdmin }) {
                   {num((agentData?.available_credit || 0).toLocaleString())} <span className="text-xs text-gray-400 font-normal">Ks</span>
                 </p>
                 <p className={`text-[10px] mt-1 font-mono ${(agentData?.used_credit || 0) > 0 ? 'text-rose-400 font-bold' : 'text-gray-400'}`}>
-                  မရှင်းရသေးသောအကြွေး: {num((agentData?.used_credit || 0).toLocaleString())} Ks
+                  {lang === 'mm' ? 'မရှင်းရသေးသောအကြွေး:' : 'Unsettled Used Credit:'} {num((agentData?.used_credit || 0).toLocaleString())} {lang === 'mm' ? 'ကျပ်' : 'MMK'}
                 </p>
               </div>
             ) : (
@@ -517,7 +520,8 @@ export default function ProfileView({ onOpenWallet, onOpenAdmin }) {
                 +{num((agentData?.pending_commission || 0).toLocaleString())} <span className="text-xs text-amber-400 font-normal">(Pending)</span>
               </p>
               <p className="text-[10px] text-gray-400 mt-1">
-                ထုတ်ယူပြီး: <span className="text-emerald-400 font-mono font-bold">{num((agentData?.settled_commission || 0).toLocaleString())} Ks</span>
+                {lang === 'mm' ? 'ထုတ်ယူပြီး:' : 'Settled:'}{' '}
+                <span className="text-emerald-400 font-mono font-bold">{num((agentData?.settled_commission || 0).toLocaleString())} {lang === 'mm' ? 'ကျပ်' : 'MMK'}</span>
               </p>
             </div>
 
@@ -585,7 +589,8 @@ export default function ProfileView({ onOpenWallet, onOpenAdmin }) {
                           <span className="text-[10px] font-mono text-gray-400">({c.voucher})</span>
                         </div>
                         <p className="text-[10px] text-gray-400 mt-0.5">
-                          ထိုးကြေး: <span className="font-mono text-gray-300">{num((c.bet_total_stake || 0).toLocaleString())} Ks</span> • {c.created_at}
+                          {lang === 'mm' ? 'ထိုးကြေး:' : 'Stake:'}{' '}
+                          <span className="font-mono text-gray-300">{num((c.bet_total_stake || 0).toLocaleString())} {lang === 'mm' ? 'ကျပ်' : 'MMK'}</span> • {c.created_at}
                         </p>
                       </div>
                       <div className="text-right">

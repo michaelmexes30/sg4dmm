@@ -77,7 +77,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
       }
     } catch (err) {
       console.error('Failed to load 2D active draw:', err);
-      setErrorMsg(err.message || '2D အချက်အလက်များ ရယူ၍ မရနိုင်ပါ');
+      setErrorMsg(err.message || (lang === 'mm' ? '2D အချက်အလက်များ ရယူ၍ မရနိုင်ပါ' : 'Failed to load 2D draw info'));
     } finally {
       setLoading(false);
     }
@@ -111,7 +111,11 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
     });
 
     if (validNums.length === 0) {
-      setErrorMsg('ထည့်သွင်းထားသော ဂဏန်းများသည် ပိတ်ဂဏန်းများ သို့မဟုတ် မမှန်ကန်သော ဂဏန်းများ ဖြစ်နေပါသည်');
+      setErrorMsg(
+        lang === 'mm'
+          ? 'ထည့်သွင်းထားသော ဂဏန်းများသည် ပိတ်ဂဏန်းများ သို့မဟုတ် မမှန်ကန်သော ဂဏန်းများ ဖြစ်နေပါသည်'
+          : 'Entered numbers are either closed or invalid 2D digits (00-99)'
+      );
       return;
     }
 
@@ -220,15 +224,23 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
   const handlePlaceBet = async () => {
     if (!currentSession) return;
     if (currentSession?.status === 'SETTLED') {
-      setErrorMsg('ဤပွဲစဉ်သည် ထွက်ပြီးဖြစ်သောကြောင့် ထိုးခွင့်မရှိတော့ပါ။ ဖွင့်ထားသော ညနေပွဲစဉ်အား ရွေးချယ်ပါခင်ဗျာ။');
+      setErrorMsg(
+        lang === 'mm'
+          ? 'ဤပွဲစဉ်သည် ထွက်ပြီးဖြစ်သောကြောင့် ထိုးခွင့်မရှိတော့ပါ။ ဖွင့်ထားသော ညနေပွဲစဉ်အား ရွေးချယ်ပါခင်ဗျာ။'
+          : 'This session is already settled. Please select an open session.'
+      );
       return;
     }
     if (selectedNumbers.length === 0) {
-      setErrorMsg('ထိုးမည့် 2D ဂဏန်း ရွေးချယ်ပေးပါခင်ဗျာ');
+      setErrorMsg(lang === 'mm' ? 'ထိုးမည့် 2D ဂဏန်း ရွေးချယ်ပေးပါခင်ဗျာ' : 'Please select at least one 2D number.');
       return;
     }
     if (!hasSufficientFunds) {
-      setErrorMsg('လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန် မေတ္တာရပ်ခံအပ်ပါသည်။');
+      setErrorMsg(
+        lang === 'mm'
+          ? 'လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန် မေတ္တာရပ်ခံအပ်ပါသည်။'
+          : 'Insufficient balance. Please top up your wallet to continue.'
+      );
       return;
     }
 
@@ -247,7 +259,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
       if (onBetPlaced) onBetPlaced(res);
     } catch (err) {
       console.error('Error placing 2D bet:', err);
-      setErrorMsg(err.message || '2D ထိုးခြင်း မအောင်မြင်ပါ');
+      setErrorMsg(err.message || (lang === 'mm' ? '2D ထိုးခြင်း မအောင်မြင်ပါ' : 'Failed to place 2D bet'));
     } finally {
       setSubmitting(false);
     }
@@ -281,23 +293,27 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-lg font-black text-white tracking-wide">
-                    Thai 2D (ထိုင်း ၂ လုံးထီ)
+                    {lang === 'mm' ? 'Thai 2D (ထိုင်း ၂ လုံးထီ)' : 'Thai 2D Lottery'}
                   </h2>
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 animate-pulse">
                     LIVE
                   </span>
                 </div>
                 <p className="text-xs text-emerald-400/80 font-sans mt-0.5">
-                  Thai Stock Exchange (SET) မနက် ၁၂:၀၁ နှင့် ညနေ ၀၄:၃၀ ပေါက်စဉ်
+                  {lang === 'mm'
+                    ? 'Thai Stock Exchange (SET) မနက် ၁၂:၀၁ နှင့် ညနေ ၀၄:၃၀ ပေါက်စဉ်'
+                    : 'Thai Stock Exchange (SET) Morning 12:01 PM & Evening 04:30 PM'}
                 </p>
               </div>
             </div>
 
             {/* Payout Multiplier Badge */}
             <div className="bg-emerald-950/80 border border-emerald-500/40 px-3.5 py-2 rounded-2xl text-right font-mono shadow-inner">
-              <span className="text-[10px] text-emerald-400/80 uppercase font-bold block">Payout (ပေါက်ဆ)</span>
+              <span className="text-[10px] text-emerald-400/80 uppercase font-bold block">
+                {lang === 'mm' ? 'ပေါက်ဆ (Payout)' : 'Payout Rate'}
+              </span>
               <span className="text-xl font-black text-emerald-300">
-                1 ကျပ် = {payoutMultiplier} ဆ
+                {lang === 'mm' ? `၁ ကျပ် = ${num(payoutMultiplier)} ဆ` : `${payoutMultiplier}x Payout`}
               </span>
             </div>
           </div>
@@ -305,7 +321,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
           {/* Session Switcher (Morning 12:01 PM vs Evening 04:30 PM) */}
           <div className="pt-4 relative z-10 space-y-3">
             <span className="text-xs font-bold text-emerald-200 block">
-              ထိုးလိုသည့် ပွဲစဉ် ရွေးချယ်ပါ (Select Session):
+              {lang === 'mm' ? 'ထိုးလိုသည့် ပွဲစဉ် ရွေးချယ်ပါ (Select Session):' : 'Select Betting Session:'}
             </span>
 
             <div className="grid grid-cols-2 gap-3">
@@ -327,7 +343,9 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                   >
                     <div className="flex items-center justify-between text-xs mb-1">
                       <span className="font-bold flex items-center gap-1.5">
-                        {isMorning ? '☀️ မနက်ပိုင်း' : '🌙 ညနေပိုင်း'}
+                        {isMorning
+                          ? (lang === 'mm' ? '☀️ မနက်ပိုင်း' : '☀️ Morning')
+                          : (lang === 'mm' ? '🌙 ညနေပိုင်း' : '🌙 Evening')}
                       </span>
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
                         isSelected
@@ -336,11 +354,17 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                           ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                           : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                       }`}>
-                        {isSettled ? `ပေါက်ဂဏန်း: ${sess.winning_number || '-'}` : sess.draw_time_mmt}
+                        {isSettled
+                          ? `${lang === 'mm' ? 'ပေါက်ဂဏန်း:' : 'Result:'} ${sess.winning_number || '-'}`
+                          : sess.draw_time_mmt}
                       </span>
                     </div>
                     <div className="text-[11px] opacity-90 font-mono flex items-center justify-between">
-                      <span>{isSettled ? 'ပွဲစဉ်ပြီးဆုံး' : `ပိတ်ချိန်: ${sess.cutoff_time_mmt}`}</span>
+                      <span>
+                        {isSettled
+                          ? (lang === 'mm' ? 'ပွဲစဉ်ပြီးဆုံး' : 'Session Settled')
+                          : `${lang === 'mm' ? 'ပိတ်ချိန်:' : 'Cutoff:'} ${sess.cutoff_time_mmt}`}
+                      </span>
                       {!isSettled && (
                         <span className="text-[10px] text-emerald-400 font-bold animate-pulse">● LIVE</span>
                       )}
@@ -356,7 +380,11 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                 <span className="text-lg">🌙</span>
                 <div className="space-y-0.5">
                   <div className="font-bold text-amber-200">{activeDrawData.market_message}</div>
-                  <div className="text-[11px] text-slate-400">ဖွင့်ချိန်: နံနက် ၀၈:၀၀ နာရီ မှ ၁၁:၃၀ AM / ၁၂:၀၁ PM မှ ၀၄:၀၀ PM</div>
+                  <div className="text-[11px] text-slate-400">
+                    {lang === 'mm'
+                      ? 'ဖွင့်ချိန်: နံနက် ၀၈:၀၀ နာရီ မှ ၁၁:၃၀ AM / ၁၂:၀၁ PM မှ ၀၄:၀၀ PM'
+                      : 'Market Hours: 08:00 AM – 11:30 AM & 12:01 PM – 04:00 PM MMT'}
+                  </div>
                 </div>
               </div>
             )}
@@ -369,12 +397,16 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                   <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
                 </span>
                 <span className="text-emerald-300 font-bold">
-                  {currentSession?.status === 'OPEN' ? `🟢 LIVE: ${currentSession?.session === 'morning' ? 'မနက် ၁၂:၀၁ ပွဲစဉ်' : 'ညနေ ၀၄:၃၀ ပွဲစဉ်'}` : '🏁 SETTLED - ထွက်ပြီး'}
+                  {currentSession?.status === 'OPEN'
+                    ? (lang === 'mm'
+                      ? `🟢 LIVE: ${currentSession?.session === 'morning' ? 'မနက် ၁၂:၀၁ ပွဲစဉ်' : 'ညနေ ၀၄:၃၀ ပွဲစဉ်'}`
+                      : `🟢 LIVE: ${currentSession?.session === 'morning' ? 'Morning 12:01 PM' : 'Evening 04:30 PM'}`)
+                    : (lang === 'mm' ? '🏁 SETTLED - ထွက်ပြီး' : '🏁 SETTLED')}
                 </span>
               </div>
               <div className="flex items-center gap-3 text-slate-300 text-[11px]">
-                <span>ထွက်မည့်ရက်: <strong className="text-white">{currentSession?.draw_date}</strong></span>
-                <span>ထိုးကြေးပိတ်ချိန်: <strong className="text-amber-300">{currentSession?.cutoff_time_mmt || '04:00 PM'}</strong></span>
+                <span>{lang === 'mm' ? 'ထွက်မည့်ရက်:' : 'Draw Date:'} <strong className="text-white">{currentSession?.draw_date}</strong></span>
+                <span>{lang === 'mm' ? 'ထိုးကြေးပိတ်ချိန်:' : 'Cutoff:'} <strong className="text-amber-300">{currentSession?.cutoff_time_mmt || '04:00 PM'}</strong></span>
               </div>
             </div>
           </div>
@@ -392,7 +424,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                     : 'bg-dark-bg text-slate-400 hover:text-white'
                 }`}
               >
-                ✏️ ဂဏန်းရိုက်ထိုးမည်
+                {lang === 'mm' ? '✏️ ဂဏန်းရိုက်ထိုးမည်' : '✏️ Type Numbers'}
               </button>
               <button
                 onClick={() => setInputMode('grid')}
@@ -403,25 +435,25 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span>00-99 အကွက်ရွေးထိုးမည်</span>
+                <span>{lang === 'mm' ? '00-99 အကွက်ရွေးထိုးမည်' : '00–99 Grid'}</span>
               </button>
             </div>
 
             <span className="text-[11px] text-emerald-400 font-mono">
-              ရွေးပြီး: <strong className="text-white">{selectedNumbers.length}</strong> လုံး
+              {lang === 'mm' ? 'ရွေးပြီး:' : 'Selected:'} <strong className="text-white">{num(selectedNumbers.length)}</strong> {lang === 'mm' ? 'လုံး' : 'Nos'}
             </span>
           </div>
 
           {/* Quick Shortcuts Toolbar */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs text-emerald-300 font-bold">
-              <span>အမြန်ထိုးနည်းများ (Quick Shortcuts):</span>
+              <span>{lang === 'mm' ? 'အမြန်ထိုးနည်းများ (Quick Shortcuts):' : 'Quick Shortcuts:'}</span>
               {activeQuickTab && (
                 <button
                   onClick={() => setActiveQuickTab(null)}
                   className="text-[11px] text-slate-400 hover:text-rose-400 cursor-pointer"
                 >
-                  Close
+                  {lang === 'mm' ? 'ပိတ်မည်' : 'Close'}
                 </button>
               )}
             </div>
@@ -430,9 +462,9 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
               <button
                 onClick={handleApplyReverse}
                 className="py-2 px-2.5 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/80 border border-emerald-500/40 text-emerald-200 transition-all cursor-pointer text-center"
-                title="ရိုက်ထားသောဂဏန်းအား အာ ထိုးမည်"
+                title={lang === 'mm' ? 'ရိုက်ထားသောဂဏန်းအား အာ ထိုးမည်' : 'Add Reverse (R) of typed number'}
               >
-                🔄 အာ (R)
+                {lang === 'mm' ? '🔄 အာ (R)' : '🔄 Reverse (R)'}
               </button>
               <button
                 onClick={() => setActiveQuickTab(activeQuickTab === 'pat' ? null : 'pat')}
@@ -440,25 +472,25 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                   activeQuickTab === 'pat' ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
                 }`}
               >
-                🎯 ပတ်ဂဏန်း
+                {lang === 'mm' ? '🎯 ပတ်ဂဏန်း' : '🎯 Pat (P)'}
               </button>
               <button
                 onClick={handleApplyDoubles}
                 className="py-2 px-2.5 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/80 border border-emerald-500/40 text-emerald-200 transition-all cursor-pointer text-center"
               >
-                👯 အပူး (10)
+                {lang === 'mm' ? '👯 အပူး (10)' : '👯 Doubles (10)'}
               </button>
               <button
                 onClick={handleApplyPower}
                 className="py-2 px-2.5 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/80 border border-emerald-500/40 text-emerald-200 transition-all cursor-pointer text-center"
               >
-                ⚡ ပါဝါ (10)
+                {lang === 'mm' ? '⚡ ပါဝါ (10)' : '⚡ Power (10)'}
               </button>
               <button
                 onClick={handleApplyNatkhat}
                 className="py-2 px-2.5 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/80 border border-emerald-500/40 text-emerald-200 transition-all cursor-pointer text-center"
               >
-                🔮 နက္ခတ် (10)
+                {lang === 'mm' ? '🔮 နက္ခတ် (10)' : '🔮 Natkhat (10)'}
               </button>
               <button
                 onClick={() => setActiveQuickTab(activeQuickTab === 'brake' ? null : 'brake')}
@@ -466,7 +498,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                   activeQuickTab === 'brake' ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
                 }`}
               >
-                🛑 ဘရိတ်
+                {lang === 'mm' ? '🛑 ဘရိတ်' : '🛑 Brake'}
               </button>
             </div>
 
@@ -474,7 +506,9 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
             {activeQuickTab === 'pat' && (
               <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/40 space-y-2 animate-fade-in">
                 <span className="text-[11px] text-emerald-300 font-bold block">
-                  ပတ်လိုသော ဂဏန်းတစ်ခုအား ရွေးပါ (ဥပမာ ၂ ပတ်လျှင် ၂၀ မှ ၂၉၊ ၀၂ မှ ၉၂ စုစုပေါင်း ၁၉ လုံး ရွေးပေးပါမည်):
+                  {lang === 'mm'
+                    ? 'ပတ်လိုသော ဂဏန်းတစ်ခုအား ရွေးပါ (ဥပမာ ၂ ပတ်လျှင် ၂၀ မှ ၂၉၊ ၀၂ မှ ၉၂ စုစုပေါင်း ၁၉ လုံး ရွေးပေးပါမည်):'
+                    : 'Pick a digit to select all 19 Pat numbers containing it (e.g. 2 -> 20-29, 02-92):'}
                 </span>
                 <div className="grid grid-cols-10 gap-1 font-mono">
                   {[0,1,2,3,4,5,6,7,8,9].map(d => (
@@ -493,7 +527,9 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
             {activeQuickTab === 'brake' && (
               <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/40 space-y-2 animate-fade-in">
                 <span className="text-[11px] text-emerald-300 font-bold block">
-                  ဘရိတ် (ဂဏန်းနှစ်လုံး ပေါင်းခြင်း နောက်ဆုံးဂဏန်း) ရွေးချယ်ပါ:
+                  {lang === 'mm'
+                    ? 'ဘရိတ် (ဂဏန်းနှစ်လုံး ပေါင်းခြင်း နောက်ဆုံးဂဏန်း) ရွေးချယ်ပါ:'
+                    : 'Select Brake (last digit of sum of the 2 digits):'}
                 </span>
                 <div className="grid grid-cols-10 gap-1 font-mono">
                   {[0,1,2,3,4,5,6,7,8,9].map(b => (
@@ -516,23 +552,25 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-emerald-300 block mb-1">
-                    2D ဂဏန်း ရိုက်ထည့်ပါ (00 – 99)
+                    {lang === 'mm' ? '2D ဂဏန်း ရိုက်ထည့်ပါ (00 – 99)' : 'Enter 2D Numbers (00 – 99)'}
                   </label>
                   <input
                     type="text"
-                    placeholder="ဥပမာ 25 သို့ 14, 89"
+                    placeholder={lang === 'mm' ? 'ဥပမာ 25 သို့ 14, 89' : 'e.g. 25 or 14, 89'}
                     value={numberInput}
                     onChange={(e) => setNumberInput(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-200 font-mono font-black text-lg placeholder-slate-600 focus:outline-none focus:border-emerald-400"
                   />
                   <span className="text-[10px] text-slate-400 mt-1 block">
-                    ဂဏန်းအများအပြားအား space သို့မဟုတ် ကော်မာ ခြား၍ တစ်ပြိုင်နက် ရိုက်ထည့်နိုင်ပါသည်
+                    {lang === 'mm'
+                      ? 'ဂဏန်းအများအပြားအား space သို့မဟုတ် ကော်မာ ခြား၍ တစ်ပြိုင်နက် ရိုက်ထည့်နိုင်ပါသည်'
+                      : 'Separate multiple numbers with spaces or commas'}
                   </span>
                 </div>
 
                 <div>
                   <label className="text-xs font-bold text-emerald-300 block mb-1">
-                    ထိုးကြေးငွေ (Stake Amount)
+                    {lang === 'mm' ? 'ထိုးကြေးငွေ (Stake Amount)' : 'Stake Amount (MMK)'}
                   </label>
                   <div className="relative">
                     <input
@@ -545,7 +583,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                       className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-200 font-mono font-black text-lg focus:outline-none focus:border-emerald-400 pr-12"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 font-sans">
-                      ကျပ်
+                      {t('currencySymbol')}
                     </span>
                   </div>
 
@@ -574,15 +612,15 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                   type="submit"
                   className="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-950 hover:brightness-110 cursor-pointer"
                 >
-                  + ဂဏန်း ထည့်သွင်းမည် (Add to Selection)
+                  {lang === 'mm' ? '+ ဂဏန်း ထည့်သွင်းမည် (Add to Selection)' : '+ Add to Selection'}
                 </button>
                 <button
                   type="button"
                   onClick={handleApplyReverse}
                   className="px-4 py-3 rounded-xl bg-emerald-950 border border-emerald-500/40 text-emerald-300 font-black text-xs hover:bg-emerald-900 cursor-pointer"
-                  title="ရိုက်ထည့်ထားသော ဂဏန်းအား အာ (R) ဖြင့် နှစ်လုံးလုံး ထည့်မည်"
+                  title={lang === 'mm' ? 'ရိုက်ထည့်ထားသော ဂဏန်းအား အာ (R) ဖြင့် နှစ်လုံးလုံး ထည့်မည်' : 'Add both number and its reverse (R)'}
                 >
-                  🔄 အာထိုးမည်
+                  {lang === 'mm' ? '🔄 အာထိုးမည်' : '🔄 Reverse (R)'}
                 </button>
               </div>
             </form>
@@ -592,9 +630,9 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
           {inputMode === 'grid' && (
             <div className="space-y-3 pt-2">
               <div className="flex items-center justify-between text-xs text-slate-300">
-                <span>ထိုးလိုသော ဂဏန်းများကို နှိပ်၍ ရွေးချယ်ပါ:</span>
+                <span>{lang === 'mm' ? 'ထိုးလိုသော ဂဏန်းများကို နှိပ်၍ ရွေးချယ်ပါ:' : 'Tap numbers to select:'}</span>
                 <span className="text-[11px] text-slate-400">
-                  ထိုးကြေးတစ်ကွက်: <strong className="text-emerald-400 font-mono">{stakeAmount.toLocaleString()} Ks</strong>
+                  {lang === 'mm' ? 'ထိုးကြေးတစ်ကွက်:' : 'Stake/No:'} <strong className="text-emerald-400 font-mono">{formatMoney(stakeAmount)}</strong>
                 </span>
               </div>
 
@@ -620,7 +658,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                     >
                       <span className="text-sm block">{numStr}</span>
                       {isClosed ? (
-                        <span className="text-[8px] text-rose-400 block font-sans">ပိတ်</span>
+                        <span className="text-[8px] text-rose-400 block font-sans">{lang === 'mm' ? 'ပိတ်' : 'LOCK'}</span>
                       ) : (
                         <span className="text-[8px] opacity-70 block font-mono">{payoutMultiplier}x</span>
                       )}
@@ -644,7 +682,9 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
               <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center font-black text-sm border border-emerald-400/40">
                 2D
               </div>
-              <h3 className="font-extrabold text-white text-base">2D Live Bet Slip (ထိုးမည့်ဘောက်ချာ)</h3>
+              <h3 className="font-extrabold text-white text-base">
+                {lang === 'mm' ? '2D Live Bet Slip (ထိုးမည့်ဘောက်ချာ)' : '2D Live Bet Slip'}
+              </h3>
             </div>
             {selectedNumbers.length > 0 && (
               <button
@@ -652,7 +692,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                 className="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer font-bold"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>အားလုံးဖျက်မည်</span>
+                <span>{lang === 'mm' ? 'အားလုံးဖျက်မည်' : 'Clear All'}</span>
               </button>
             )}
           </div>
@@ -660,13 +700,13 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
           {/* Session Banner in Slip */}
           <div className="mt-3 bg-slate-950/80 border border-emerald-500/20 p-3 rounded-2xl flex items-center justify-between text-xs font-mono">
             <div>
-              <span className="text-slate-400 block text-[10px] font-sans">ရွေးချယ်ထားသော ပွဲစဉ်:</span>
+              <span className="text-slate-400 block text-[10px] font-sans">{lang === 'mm' ? 'ရွေးချယ်ထားသော ပွဲစဉ်:' : 'Selected Session:'}</span>
               <span className="font-bold text-emerald-300">
                 {currentSession?.session_label} • {currentSession?.draw_date}
               </span>
             </div>
             <div className="text-right">
-              <span className="text-slate-400 block text-[10px] font-sans">ပိတ်ချိန်:</span>
+              <span className="text-slate-400 block text-[10px] font-sans">{lang === 'mm' ? 'ပိတ်ချိန်:' : 'Cutoff:'}</span>
               <span className="text-white font-bold">{currentSession?.cutoff_time_mmt}</span>
             </div>
           </div>
@@ -676,8 +716,10 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
             {selectedNumbers.length === 0 ? (
               <div className="py-12 text-center text-slate-500 space-y-2 text-xs">
                 <Coins className="w-8 h-8 mx-auto text-emerald-600/40" />
-                <p>2D ထိုးမည့်ဂဏန်းများ မရွေးချယ်ရသေးပါ</p>
-                <p className="text-[11px] text-slate-600">ဘယ်ဘက်မှ ဂဏန်းရိုက်ထည့်ပါ သို့မဟုတ် အကွက်ရွေးချယ်ပါ</p>
+                <p>{lang === 'mm' ? '2D ထိုးမည့်ဂဏန်းများ မရွေးချယ်ရသေးပါ' : 'No 2D numbers selected yet'}</p>
+                <p className="text-[11px] text-slate-600">
+                  {lang === 'mm' ? 'ဘယ်ဘက်မှ ဂဏန်းရိုက်ထည့်ပါ သို့မဟုတ် အကွက်ရွေးချယ်ပါ' : 'Enter numbers or tap the 00-99 grid on the left'}
+                </p>
               </div>
             ) : (
               selectedNumbers.map((item, idx) => (
@@ -690,12 +732,14 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                     <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-black text-sm tracking-widest border border-emerald-500/30">
                       {item.number}
                     </span>
-                    <span className="text-slate-400 text-[11px] font-sans">ပေါက်ဆ: {payoutMultiplier}ဆ</span>
+                    <span className="text-slate-400 text-[11px] font-sans">
+                      {lang === 'mm' ? `ပေါက်ဆ: ${payoutMultiplier}ဆ` : `Payout: ${payoutMultiplier}x`}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-3">
                     <span className="font-bold text-white">
-                      Ks {item.amount.toLocaleString()}
+                      {formatMoney(item.amount)}
                     </span>
                     <button
                       onClick={() => removeSelectedItem(item.number)}
@@ -712,19 +756,19 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
           {/* Totals & Potential Win */}
           <div className="border-t border-emerald-900/60 pt-4 space-y-2 text-xs">
             <div className="flex justify-between text-slate-400">
-              <span>စုစုပေါင်း ဂဏန်းအရေအတွက်:</span>
-              <span className="font-mono font-bold text-white">{selectedNumbers.length} လုံး</span>
+              <span>{lang === 'mm' ? 'စုစုပေါင်း ဂဏန်းအရေအတွက်:' : 'Total Selected Numbers:'}</span>
+              <span className="font-mono font-bold text-white">{num(selectedNumbers.length)} {lang === 'mm' ? 'လုံး' : 'Nos'}</span>
             </div>
             <div className="flex justify-between text-sm font-black">
-              <span className="text-slate-200">စုစုပေါင်း ထိုးကြေးငွေ:</span>
+              <span className="text-slate-200">{lang === 'mm' ? 'စုစုပေါင်း ထိုးကြေးငွေ:' : 'Total Stake:'}</span>
               <span className="text-emerald-400 font-mono text-base">
-                Ks {totalStake.toLocaleString()}
+                {formatMoney(totalStake)}
               </span>
             </div>
             <div className="flex justify-between text-xs text-slate-400">
-              <span>၁ လုံးပေါက်ပါက အနိုင်ရငွေ:</span>
+              <span>{lang === 'mm' ? '၁ လုံးပေါက်ပါက အနိုင်ရငွေ:' : 'Est. Win (Per Match):'}</span>
               <span className="font-mono font-bold text-amber-300">
-                Ks {((selectedNumbers[0]?.amount || 1000) * payoutMultiplier).toLocaleString()}
+                {formatMoney((selectedNumbers[0]?.amount || 1000) * payoutMultiplier)}
               </span>
             </div>
           </div>
@@ -733,14 +777,14 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
           <div className="mt-4 pt-3 border-t border-emerald-900/60 text-xs">
             {isAgent && isCreditEnabled ? (
               <div className="flex items-center justify-between text-amber-300 font-mono">
-                <span>အေးဂျင့် Credit လက်ကျန်:</span>
-                <span className="font-bold">Ks {availableCredit.toLocaleString()}</span>
+                <span>{lang === 'mm' ? 'အေးဂျင့် Credit လက်ကျန်:' : 'Available Agent Credit:'}</span>
+                <span className="font-bold">{formatMoney(availableCredit)}</span>
               </div>
             ) : (
               <div className="flex items-center justify-between text-slate-300 font-mono">
-                <span>အကောင့်လက်ကျန်ငွေ:</span>
+                <span>{lang === 'mm' ? 'အကောင့်လက်ကျန်ငွေ:' : 'Wallet Balance:'}</span>
                 <span className={`font-bold ${user && user.balance >= totalStake ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  Ks {(user?.balance || 0).toLocaleString()}
+                  {formatMoney(user?.balance || 0)}
                 </span>
               </div>
             )}
@@ -761,7 +805,11 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                 disabled
                 className="w-full py-3.5 rounded-2xl bg-slate-800 text-slate-400 font-bold text-xs flex items-center justify-center gap-2 border border-slate-700 cursor-not-allowed shadow-inner"
               >
-                <span>🔒 ယနေ့ 2D ပွဲစဉ်များ ပြီးဆုံးပါပြီ (နံနက် ၀၈:၀၀ နာရီတွင် ပြန်ဖွင့်ပါမည်)</span>
+                <span>
+                  {lang === 'mm'
+                    ? '🔒 ယနေ့ 2D ပွဲစဉ်များ ပြီးဆုံးပါပြီ (နံနက် ၀၈:၀၀ နာရီတွင် ပြန်ဖွင့်ပါမည်)'
+                    : '🔒 Today 2D sessions ended (Reopens 08:00 AM MMT)'}
+                </span>
               </button>
             ) : !hasSufficientFunds && totalStake > 0 ? (
               <button
@@ -769,7 +817,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-amber-950 cursor-pointer"
               >
                 <Wallet className="w-4 h-4" />
-                <span>ငွေဖြည့်သွင်းမည် (Top Up Wallet)</span>
+                <span>{lang === 'mm' ? 'ငွေဖြည့်သွင်းမည် (Top Up Wallet)' : 'Top Up Wallet'}</span>
               </button>
             ) : (
               <button
@@ -780,12 +828,12 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
                 {submitting ? (
                   <>
                     <RotateCcw className="w-4 h-4 animate-spin" />
-                    <span>ထိုးကြေး ပေးပို့နေပါသည်...</span>
+                    <span>{lang === 'mm' ? 'ထိုးကြေး ပေးပို့နေပါသည်...' : 'Submitting 2D Bet...'}</span>
                   </>
                 ) : (
                   <>
                     <Zap className="w-4 h-4" />
-                    <span>2D ထိုးမည် (Place 2D Bet)</span>
+                    <span>{lang === 'mm' ? '2D ထိုးမည် (Place 2D Bet)' : 'Place 2D Bet'}</span>
                   </>
                 )}
               </button>
@@ -805,24 +853,26 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
             </div>
 
             <div>
-              <h3 className="font-black text-white text-lg">2D ထိုးခြင်း အောင်မြင်ပါသည်!</h3>
+              <h3 className="font-black text-white text-lg">
+                {lang === 'mm' ? '2D ထိုးခြင်း အောင်မြင်ပါသည်!' : '2D Bet Placed Successfully!'}
+              </h3>
               <p className="text-xs text-slate-400 mt-1">
-                ဘောက်ချာကုဒ်: <strong className="text-emerald-300 font-mono">{successSlip.slip_code}</strong>
+                {lang === 'mm' ? 'ဘောက်ချာကုဒ်:' : 'Slip Code:'} <strong className="text-emerald-300 font-mono">{successSlip.slip_code}</strong>
               </p>
             </div>
 
             <div className="bg-slate-950 p-3.5 rounded-2xl border border-emerald-900/60 font-mono text-xs space-y-1.5 text-left">
               <div className="flex justify-between">
-                <span className="text-slate-400">ပွဲစဉ်:</span>
+                <span className="text-slate-400">{lang === 'mm' ? 'ပွဲစဉ်:' : 'Draw Date:'}</span>
                 <span className="text-white font-bold">{successSlip.draw_date || 'Today'}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">စုစုပေါင်း ထိုးကြေး:</span>
-                <span className="text-emerald-400 font-black">Ks {successSlip.total_stake?.toLocaleString()}</span>
+                <span className="text-slate-400">{lang === 'mm' ? 'စုစုပေါင်း ထိုးကြေး:' : 'Total Stake:'}</span>
+                <span className="text-emerald-400 font-black">{formatMoney(successSlip.total_stake || 0)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">ဂဏန်းအရေအတွက်:</span>
-                <span className="text-white font-bold">{successSlip.items?.length || 0} လုံး</span>
+                <span className="text-slate-400">{lang === 'mm' ? 'ဂဏန်းအရေအတွက်:' : 'Numbers:'}</span>
+                <span className="text-white font-bold">{num(successSlip.items?.length || 0)} {lang === 'mm' ? 'လုံး' : 'Nos'}</span>
               </div>
             </div>
 
@@ -830,7 +880,7 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced, prefillNumbe
               onClick={() => setSuccessSlip(null)}
               className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider transition-all cursor-pointer"
             >
-              ကောင်းပြီ (Close)
+              {lang === 'mm' ? 'ကောင်းပြီ (Close)' : 'Close'}
             </button>
           </div>
         </div>

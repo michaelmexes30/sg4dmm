@@ -366,7 +366,9 @@ export default function ResultsBoard() {
           <span className="text-base sm:text-lg">🦚</span>
           <div className="text-left leading-tight">
             <span className="block text-xs sm:text-sm font-black tracking-wide">Singapore 4D</span>
-            <span className={`text-[9px] sm:text-[10px] font-bold block ${activeGameResult === '4D' ? 'text-black/80' : 'text-amber-400/80'}`}>၄လုံးထီ ပေါက်စဉ်</span>
+            <span className={`text-[9px] sm:text-[10px] font-bold block ${activeGameResult === '4D' ? 'text-black/80' : 'text-amber-400/80'}`}>
+              {lang === 'mm' ? '၄လုံးထီ ပေါက်စဉ်' : '4D Results'}
+            </span>
           </div>
         </button>
 
@@ -381,7 +383,9 @@ export default function ResultsBoard() {
           <span className="text-base sm:text-lg">📈</span>
           <div className="text-left leading-tight">
             <span className="block text-xs sm:text-sm font-black tracking-wide">Thai 2D (SET)</span>
-            <span className={`text-[9px] sm:text-[10px] font-bold block ${activeGameResult === '2D' ? 'text-black/80' : 'text-emerald-400/80'}`}>ထိုင်း ၂ လုံးထီ ပေါက်စဉ်</span>
+            <span className={`text-[9px] sm:text-[10px] font-bold block ${activeGameResult === '2D' ? 'text-black/80' : 'text-emerald-400/80'}`}>
+              {lang === 'mm' ? 'ထိုင်း ၂ လုံးထီ ပေါက်စဉ်' : '2D Results'}
+            </span>
           </div>
         </button>
 
@@ -396,7 +400,9 @@ export default function ResultsBoard() {
           <span className="text-base sm:text-lg">🎲</span>
           <div className="text-left leading-tight">
             <span className="block text-xs sm:text-sm font-black tracking-wide">Thai 3D (Gov)</span>
-            <span className={`text-[9px] sm:text-[10px] font-bold block ${activeGameResult === '3D' ? 'text-purple-200' : 'text-purple-400/80'}`}>ထိုင်း ၃ လုံးထီ ပေါက်စဉ်</span>
+            <span className={`text-[9px] sm:text-[10px] font-bold block ${activeGameResult === '3D' ? 'text-purple-200' : 'text-purple-400/80'}`}>
+              {lang === 'mm' ? 'ထိုင်း ၃ လုံးထီ ပေါက်စဉ်' : '3D Results'}
+            </span>
           </div>
         </button>
       </div>
@@ -498,7 +504,9 @@ export default function ResultsBoard() {
               </div>
             ) : featured2DCards.length === 0 ? (
               <div className="col-span-full py-12 text-center text-slate-400 text-xs bg-dark-card rounded-2xl border border-emerald-900/40">
-                {q2D ? 'ရှာဖွေထားသော 2D ပေါက်စဉ် မတွေ့ပါ' : 'ထွက်ရှိထားသော 2D ပေါက်စဉ်များ မရှိသေးပါ'}
+                {q2D
+                  ? (lang === 'mm' ? 'ရှာဖွေထားသော 2D ပေါက်စဉ် မတွေ့ပါ' : 'No matching 2D results found')
+                  : (lang === 'mm' ? 'ထွက်ရှိထားသော 2D ပေါက်စဉ်များ မရှိသေးပါ' : 'No 2D results available yet')}
               </div>
             ) : (
               featured2DCards.map(({ item: res, idx }) => {
@@ -582,7 +590,7 @@ export default function ResultsBoard() {
                     </span>
                   </h3>
                   <p className="text-xs text-emerald-400/80 mt-0.5">
-                    {formatDigits(current2DDraw.draw_date)} • {current2DDraw.session_label} • ထွက်ဂဏန်း{' '}
+                    {formatDigits(current2DDraw.draw_date)} • {current2DDraw.session_label} • {lang === 'mm' ? 'ထွက်ဂဏန်း' : 'Result'}{' '}
                     <strong className="text-white font-mono">{formatDigits(current2DDraw.winning_number)}</strong>
                   </p>
                 </div>
@@ -706,7 +714,9 @@ export default function ResultsBoard() {
               </div>
             ) : featured3DCards.length === 0 ? (
               <div className="col-span-full py-12 text-center text-slate-400 text-xs bg-dark-card rounded-2xl border border-purple-900/40">
-                {q3D ? 'ရှာဖွေထားသော 3D ပေါက်စဉ် မတွေ့ပါ' : 'ထွက်ရှိထားသော 3D ပေါက်စဉ်များ မရှိသေးပါ'}
+                {q3D
+                  ? (lang === 'mm' ? 'ရှာဖွေထားသော 3D ပေါက်စဉ် မတွေ့ပါ' : 'No matching 3D results found')
+                  : (lang === 'mm' ? 'ထွက်ရှိထားသော 3D ပေါက်စဉ်များ မရှိသေးပါ' : 'No 3D results available yet')}
               </div>
             ) : (
               featured3DCards.map(({ item: res, idx }) => {
@@ -739,7 +749,9 @@ export default function ResultsBoard() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <span className="text-[11px] text-slate-400 block">ထိုင်း ပထမဆုကြီး (၆ လုံး):</span>
+                      <span className="text-[11px] text-slate-400 block">
+                        {lang === 'mm' ? 'ထိုင်း ပထမဆုကြီး (၆ လုံး):' : 'Thai 1st Prize (6 Digits):'}
+                      </span>
                       <div className="text-xl font-mono font-bold leading-[1.5] text-slate-200 tracking-widest bg-slate-950 px-2 py-2 rounded-xl text-center border border-slate-800">
                         {formatDigits(res.thai_first_prize || '------')}
                       </div>
@@ -747,8 +759,12 @@ export default function ResultsBoard() {
 
                     <div className="pt-2 border-t border-purple-900/40 flex items-center justify-between gap-3">
                       <div className="space-y-1">
-                        <span className="text-xs text-purple-300 font-bold block">3D အမြီး ၃ လုံး ထွက်ဂဏန်း</span>
-                        <span className="text-[11px] text-slate-400 block">တည့် ၇၀၀ ဆ • အာ ၁၀ ဆ</span>
+                        <span className="text-xs text-purple-300 font-bold block">
+                          {lang === 'mm' ? '3D အမြီး ၃ လုံး ထွက်ဂဏန်း' : '3D Winning Last 3 Digits'}
+                        </span>
+                        <span className="text-[11px] text-slate-400 block">
+                          {lang === 'mm' ? 'တည့် ၇၀၀ ဆ • အာ ၁၀ ဆ' : '700x Straight • 10x Tote'}
+                        </span>
                         <div className="flex items-center gap-2 pt-0.5 flex-wrap">
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/40 text-[10px] font-bold">
                             <Trophy className="w-2.5 h-2.5 text-amber-300" />

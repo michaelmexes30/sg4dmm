@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { apiClient } from '../../api/client';
 import { sound } from '../../utils/soundEffects';
 import LuckyWheelGame from './LuckyWheelGame';
@@ -10,6 +11,7 @@ import { Sparkles, Wallet, PlusCircle, Volume2, VolumeX, History, Trophy, Clock,
 
 export default function MiniGamesHub({ onOpenDeposit }) {
   const { user, refreshProfile } = useAuth();
+  const { lang, formatMoney, num } = useLanguage();
   const [activeTab, setActiveTab] = useState('wheel'); // 'wheel' | 'coin' | 'dice' | 'history'
   const [soundEnabled, setSoundEnabled] = useState(sound.enabled);
   const [history, setHistory] = useState([]);
@@ -48,14 +50,16 @@ export default function MiniGamesHub({ onOpenDeposit }) {
             <div className="flex items-center gap-2">
               <span className="text-2xl">🎮</span>
               <h2 className="text-xl sm:text-2xl font-black text-white tracking-wide">
-                မီနီဂိမ်းများ (Mini-Games)
+                {lang === 'mm' ? 'မီနီဂိမ်းများ (Mini-Games)' : 'Instant Mini-Games'}
               </h2>
               <span className="text-[10px] bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
                 Phase 1 Live
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              အချိန်မရွေး ချက်ချင်းကစားနိုင်ပြီး ချက်ချင်းအနိုင်ရရှိမည့် ပေါ့ပါးသွက်လက်သော ဂိမ်းများ
+              {lang === 'mm'
+                ? 'အချိန်မရွေး ချက်ချင်းကစားနိုင်ပြီး ချက်ချင်းအနိုင်ရရှိမည့် ပေါ့ပါးသွက်လက်သော ဂိမ်းများ'
+                : 'Fast 24/7 instant-win games with immediate wallet payouts'}
             </p>
           </div>
 
@@ -64,14 +68,16 @@ export default function MiniGamesHub({ onOpenDeposit }) {
             <div className="bg-dark-bg/90 border border-amber-500/30 rounded-2xl px-4 py-2 flex items-center gap-2 shadow-inner">
               <Wallet className="w-4 h-4 text-amber-400" />
               <div className="text-right">
-                <span className="text-[10px] text-slate-400 block font-sans">လက်ကျန်ငွေ</span>
+                <span className="text-[10px] text-slate-400 block font-sans">
+                  {lang === 'mm' ? 'လက်ကျန်ငွေ' : 'Balance'}
+                </span>
                 <span className="text-sm font-mono font-black text-amber-300">
-                  {user ? Number(user.balance || 0).toLocaleString() : '0'} ကျပ်
+                  {formatMoney(user ? Number(user.balance || 0) : 0)}
                 </span>
               </div>
               <button
                 onClick={onOpenDeposit}
-                title="ငွေဖြည့်မည်"
+                title={lang === 'mm' ? 'ငွေဖြည့်မည်' : 'Top Up Wallet'}
                 className="ml-1 p-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 transition-all cursor-pointer shadow-md"
               >
                 <PlusCircle className="w-4 h-4" />
@@ -80,7 +86,7 @@ export default function MiniGamesHub({ onOpenDeposit }) {
 
             <button
               onClick={handleToggleSound}
-              title={soundEnabled ? 'အသံပိတ်မည်' : 'အသံဖွင့်မည်'}
+              title={soundEnabled ? (lang === 'mm' ? 'အသံပိတ်မည်' : 'Mute Sound') : (lang === 'mm' ? 'အသံဖွင့်မည်' : 'Enable Sound')}
               className="p-3 rounded-2xl bg-dark-bg/80 border border-slate-800 text-slate-300 hover:text-white transition-all cursor-pointer"
             >
               {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
@@ -105,7 +111,7 @@ export default function MiniGamesHub({ onOpenDeposit }) {
         >
           <span className="text-lg">🎡</span>
           <div className="text-left leading-tight">
-            <span className="block text-xs font-black">ကံစမ်းမဲဘီး</span>
+            <span className="block text-xs font-black">{lang === 'mm' ? 'ကံစမ်းမဲဘီး' : 'Lucky Wheel'}</span>
             <span className={`text-[10px] block font-mono ${activeTab === 'wheel' ? 'text-black/80 font-bold' : 'text-amber-400'}`}>10x Max</span>
           </div>
         </button>
@@ -143,7 +149,7 @@ export default function MiniGamesHub({ onOpenDeposit }) {
         >
           <span className="text-lg">🪙</span>
           <div className="text-left leading-tight">
-            <span className="block text-xs font-black">ခေါင်း/ပန်း</span>
+            <span className="block text-xs font-black">{lang === 'mm' ? 'ခေါင်း/ပန်း' : 'Coin Flip'}</span>
             <span className={`text-[10px] block font-mono ${activeTab === 'coin' ? 'text-black/80 font-bold' : 'text-emerald-400'}`}>1.96x</span>
           </div>
         </button>
@@ -162,7 +168,7 @@ export default function MiniGamesHub({ onOpenDeposit }) {
         >
           <span className="text-lg">🎲</span>
           <div className="text-left leading-tight">
-            <span className="block text-xs font-black">အန်စာတုံး</span>
+            <span className="block text-xs font-black">{lang === 'mm' ? 'အန်စာတုံး' : 'Dice Roll'}</span>
             <span className={`text-[10px] block font-mono ${activeTab === 'dice' ? 'text-black/80 font-bold' : 'text-amber-400'}`}>30x Triple</span>
           </div>
         </button>
@@ -181,8 +187,10 @@ export default function MiniGamesHub({ onOpenDeposit }) {
         >
           <History className="w-4 h-4" />
           <div className="text-left leading-tight">
-            <span className="block text-xs font-black">မှတ်တမ်း</span>
-            <span className={`text-[10px] block font-sans ${activeTab === 'history' ? 'text-purple-200' : 'text-slate-400'}`}>ကစားမှတ်တမ်း</span>
+            <span className="block text-xs font-black">{lang === 'mm' ? 'မှတ်တမ်း' : 'History'}</span>
+            <span className={`text-[10px] block font-sans ${activeTab === 'history' ? 'text-purple-200' : 'text-slate-400'}`}>
+              {lang === 'mm' ? 'ကစားမှတ်တမ်း' : 'Play Logs'}
+            </span>
           </div>
         </button>
       </div>
@@ -214,23 +222,23 @@ export default function MiniGamesHub({ onOpenDeposit }) {
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <History className="w-4 h-4 text-purple-400" />
-              <span>မီနီဂိမ်း ကစားမှတ်တမ်း (Recent Mini-Game Plays)</span>
+              <span>{lang === 'mm' ? 'မီနီဂိမ်း ကစားမှတ်တမ်း (Recent Mini-Game Plays)' : 'Recent Mini-Game Plays'}</span>
             </h3>
             <button
               onClick={loadHistory}
               className="text-xs text-amber-400 hover:underline cursor-pointer font-bold"
             >
-              🔄 ပြန်လည်ရယူမည်
+              {lang === 'mm' ? '🔄 ပြန်လည်ရယူမည်' : '🔄 Refresh'}
             </button>
           </div>
 
           {historyLoading ? (
             <div className="py-12 text-center text-slate-400 text-xs animate-pulse">
-              မှတ်တမ်းများ ရယူနေပါသည်...
+              {lang === 'mm' ? 'မှတ်တမ်းများ ရယူနေပါသည်...' : 'Loading play history...'}
             </div>
           ) : history.length === 0 ? (
             <div className="py-12 text-center text-slate-500 text-xs">
-              မီနီဂိမ်း ကစားထားသော မှတ်တမ်း မရှိသေးပါခင်ဗျာ။
+              {lang === 'mm' ? 'မီနီဂိမ်း ကစားထားသော မှတ်တမ်း မရှိသေးပါခင်ဗျာ။' : 'No mini-game plays recorded yet.'}
             </div>
           ) : (
             <div className="divide-y divide-slate-800/60 max-h-96 overflow-y-auto">
@@ -243,7 +251,13 @@ export default function MiniGamesHub({ onOpenDeposit }) {
                     <div>
                       <div className="font-bold text-white flex items-center gap-2">
                         <span>
-                          {item.game_type === 'WHEEL' ? 'ကံစမ်းမဲဘီး' : item.game_type === 'CARD_WHEEL' ? 'ဖဲချပ်ဘီးလှည့်' : item.game_type === 'COIN_FLIP' ? 'ခေါင်း/ပန်း' : 'အန်စာတုံး'}
+                          {item.game_type === 'WHEEL'
+                            ? (lang === 'mm' ? 'ကံစမ်းမဲဘီး' : 'Lucky Wheel')
+                            : item.game_type === 'CARD_WHEEL'
+                            ? (lang === 'mm' ? 'ဖဲချပ်ဘီးလှည့်' : 'Royal Crown')
+                            : item.game_type === 'COIN_FLIP'
+                            ? (lang === 'mm' ? 'ခေါင်း/ပန်း' : 'Coin Flip')
+                            : (lang === 'mm' ? 'အန်စာတုံး' : 'Dice Roll')}
                         </span>
                         {item.player_choice && item.player_choice !== 'SPIN' && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
@@ -259,15 +273,15 @@ export default function MiniGamesHub({ onOpenDeposit }) {
 
                   <div className="text-right space-y-0.5">
                     <div className="text-slate-400 font-mono text-[11px]">
-                      ထိုးကြေး: {item.stake_amount.toLocaleString()} ကျပ်
+                      {lang === 'mm' ? 'ထိုးကြေး:' : 'Stake:'} {formatMoney(item.stake_amount)}
                     </div>
                     {item.is_win ? (
                       <div className="font-mono font-bold text-emerald-400 text-xs">
-                        +{item.payout_amount.toLocaleString()} ကျပ် ({item.payout_multiplier}x)
+                        +{formatMoney(item.payout_amount)} ({item.payout_multiplier}x)
                       </div>
                     ) : (
                       <div className="text-rose-400 font-mono text-[11px] font-bold">
-                        ရှုံး (-{item.stake_amount.toLocaleString()} ကျပ်)
+                        {lang === 'mm' ? 'ရှုံး' : 'Lost'} (-{formatMoney(item.stake_amount)})
                       </div>
                     )}
                   </div>
@@ -281,7 +295,9 @@ export default function MiniGamesHub({ onOpenDeposit }) {
       {/* Coming Soon Teasers (Phase 2 & 3 Games) */}
       <div className="bg-dark-card/40 border border-slate-800/60 rounded-3xl p-5 shadow-lg space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-400">မကြာမီ လာမည့် မီနီဂိမ်းများ (Coming Soon in Phase 2 & 3):</span>
+          <span className="text-xs font-bold text-slate-400">
+            {lang === 'mm' ? 'မကြာမီ လာမည့် မီနီဂိမ်းများ (Coming Soon in Phase 2 & 3):' : 'Upcoming Mini-Games (Phase 2 & 3):'}
+          </span>
           <span className="text-[10px] text-amber-400 font-mono font-bold">7 MORE GAMES</span>
         </div>
 
@@ -290,7 +306,7 @@ export default function MiniGamesHub({ onOpenDeposit }) {
             <span>🃏</span>
             <div>
               <span className="block font-bold text-slate-300 text-[11px]">Hi-Lo Card Draw</span>
-              <span className="text-[9px] text-slate-500 block">ကတ်ကြီး/ကတ်သေး</span>
+              <span className="text-[9px] text-slate-500 block">{lang === 'mm' ? 'ကတ်ကြီး/ကတ်သေး' : 'High / Low Card'}</span>
             </div>
           </div>
 
@@ -298,7 +314,7 @@ export default function MiniGamesHub({ onOpenDeposit }) {
             <span>✂️</span>
             <div>
               <span className="block font-bold text-slate-300 text-[11px]">Rock, Paper, Scissors</span>
-              <span className="text-[9px] text-slate-500 block">ကျောက် စက္ကူ ကတ်ကြေး</span>
+              <span className="text-[9px] text-slate-500 block">{lang === 'mm' ? 'ကျောက် စက္ကူ ကတ်ကြေး' : 'Classic Duel'}</span>
             </div>
           </div>
 
@@ -306,7 +322,7 @@ export default function MiniGamesHub({ onOpenDeposit }) {
             <span>💣</span>
             <div>
               <span className="block font-bold text-slate-300 text-[11px]">Mine Sweeper</span>
-              <span className="text-[9px] text-slate-500 block">ဗုံးရှောင်ဂိမ်း</span>
+              <span className="text-[9px] text-slate-500 block">{lang === 'mm' ? 'ဗုံးရှောင်ဂိမ်း' : 'Treasure Mines'}</span>
             </div>
           </div>
 
@@ -314,7 +330,7 @@ export default function MiniGamesHub({ onOpenDeposit }) {
             <span>⚽</span>
             <div>
               <span className="block font-bold text-slate-300 text-[11px]">Penalty Shootout</span>
-              <span className="text-[9px] text-slate-500 block">ဘောလုံး ပင်နယ်တီ</span>
+              <span className="text-[9px] text-slate-500 block">{lang === 'mm' ? 'ဘောလုံး ပင်နယ်တီ' : 'Penalty Kick'}</span>
             </div>
           </div>
         </div>

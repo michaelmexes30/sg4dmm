@@ -504,8 +504,12 @@ export default function AuthModal({ isOpen, onClose, allowClose = true }) {
                   <div className="p-3.5 rounded-xl bg-green-950/80 border border-green-500/90 flex items-center space-x-3 text-green-300 text-xs font-bold shadow-md">
                     <CheckCircle2 className="w-6 h-6 text-green-400 shrink-0" />
                     <div>
-                      <p className="text-sm font-extrabold text-green-400">အတည်ပြုခြင်း အောင်မြင်ပါသည် ✓</p>
-                      <p className="text-[11px] text-green-200/90 font-normal mt-0.5">ဖုန်းနံပါတ် {phone} ကို Telegram ဖြင့် အတည်ပြုပြီးပါပြီ</p>
+                      <p className="text-sm font-extrabold text-green-400">
+                        {lang === 'mm' ? 'အတည်ပြုခြင်း အောင်မြင်ပါသည် ✓' : 'Verification Successful ✓'}
+                      </p>
+                      <p className="text-[11px] text-green-200/90 font-normal mt-0.5">
+                        {lang === 'mm' ? `ဖုန်းနံပါတ် ${phone} ကို Telegram ဖြင့် အတည်ပြုပြီးပါပြီ` : `Phone ${phone} verified via Telegram`}
+                      </p>
                     </div>
                   </div>
                 ) : (
@@ -562,7 +566,9 @@ export default function AuthModal({ isOpen, onClose, allowClose = true }) {
 
                     {sentViaBot && (
                       <p className="text-[10px] text-emerald-400 font-medium">
-                        ✓ OTP ကုဒ်ကို Telegram (@SG4DMyanmarBot) သို့ ပေးပို့လိုက်ပါပြီ!
+                        {lang === 'mm'
+                          ? '✓ OTP ကုဒ်ကို Telegram (@SG4DMyanmarBot) သို့ ပေးပို့လိုက်ပါပြီ!'
+                          : '✓ OTP code sent to your Telegram (@SG4DMyanmarBot)!'}
                       </p>
                     )}
                   </div>
@@ -669,7 +675,9 @@ export default function AuthModal({ isOpen, onClose, allowClose = true }) {
 
                   {sentViaBot ? (
                     <p className="text-[10px] text-emerald-400 font-medium">
-                      ✓ OTP ကုဒ်ကို Telegram (@SG4DMyanmarBot) သို့ ပေးပို့လိုက်ပါပြီ!
+                      {lang === 'mm'
+                        ? '✓ OTP ကုဒ်ကို Telegram (@SG4DMyanmarBot) သို့ ပေးပို့လိုက်ပါပြီ!'
+                        : '✓ OTP code sent to your Telegram (@SG4DMyanmarBot)!'}
                     </p>
                   ) : (
                     <p className="text-[10px] text-sky-300/90 leading-relaxed">

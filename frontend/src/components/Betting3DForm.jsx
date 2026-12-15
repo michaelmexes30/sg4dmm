@@ -51,7 +51,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
       setActiveDrawData(res);
     } catch (err) {
       console.error('Failed to load 3D active draw:', err);
-      setErrorMsg(err.message || '3D အချက်အလက်များ ရယူ၍ မရနိုင်ပါ');
+      setErrorMsg(err.message || (lang === 'mm' ? '3D အချက်အလက်များ ရယူ၍ မရနိုင်ပါ' : 'Failed to load 3D draw info'));
     } finally {
       setLoading(false);
     }
@@ -99,24 +99,36 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
     setErrorMsg('');
     const rawStr = numberInput.trim();
     if (!/^\d{1,3}$/.test(rawStr)) {
-      setErrorMsg('ကျေးဇူးပြု၍ 000 မှ 999 အတွင်း ဂဏန်း ၃ လုံး ရိုက်ထည့်ပါ');
+      setErrorMsg(lang === 'mm' ? 'ကျေးဇူးပြု၍ 000 မှ 999 အတွင်း ဂဏန်း ၃ လုံး ရိုက်ထည့်ပါ' : 'Please enter a valid 3-digit number (000 - 999)');
       return;
     }
     const clean = rawStr.padStart(3, '0');
 
     if (currentDraw?.status !== 'OPEN') {
-      setErrorMsg(`3D ပွဲစဉ် (${currentDraw?.draw_date || ''}) အား ထိုးကြေးပိတ်ထားပြီးဖြစ်ပါသည် (Betting is closed)`);
+      setErrorMsg(
+        lang === 'mm'
+          ? `3D ပွဲစဉ် (${currentDraw?.draw_date || ''}) အား ထိုးကြေးပိတ်ထားပြီးဖြစ်ပါသည် (Betting is closed)`
+          : `3D Draw (${currentDraw?.draw_date || ''}) betting is closed`
+      );
       return;
     }
 
     if (closedSet.has(clean)) {
-      setErrorMsg(`ဂဏန်း '${clean}' သည် ယခုပွဲစဉ်အတွက် ထိုးကြေးပိတ်ထားသော Closed Number ဖြစ်ပါသည်`);
+      setErrorMsg(
+        lang === 'mm'
+          ? `ဂဏန်း '${clean}' သည် ယခုပွဲစဉ်အတွက် ထိုးကြေးပိတ်ထားသော Closed Number ဖြစ်ပါသည်`
+          : `Number '${clean}' is currently locked/closed for this draw`
+      );
       return;
     }
 
     const amt = Number(stakeAmount) || 1000;
     if (amt < minBet || amt > maxBet) {
-      setErrorMsg(`ထိုးကြေးမှာ အနည်းဆုံး ${minBet} ကျပ် မှ အများဆုံး ${maxBet} ကျပ် အထိ ဖြစ်ရပါမည်`);
+      setErrorMsg(
+        lang === 'mm'
+          ? `ထိုးကြေးမှာ အနည်းဆုံး ${minBet} ကျပ် မှ အများဆုံး ${maxBet} ကျပ် အထိ ဖြစ်ရပါမည်`
+          : `Stake must be between ${minBet.toLocaleString()} MMK and ${maxBet.toLocaleString()} MMK`
+      );
       return;
     }
 
@@ -155,11 +167,15 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
   const handlePlaceBet = async () => {
     if (!currentDraw?.id) return;
     if (selectedItems.length === 0) {
-      setErrorMsg('ထိုးမည့် 3D ဂဏန်း ရွေးချယ်ပေးပါခင်ဗျာ');
+      setErrorMsg(lang === 'mm' ? 'ထိုးမည့် 3D ဂဏန်း ရွေးချယ်ပေးပါခင်ဗျာ' : 'Please add at least one 3D bet item.');
       return;
     }
     if (!hasSufficientFunds) {
-      setErrorMsg('လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန် မေတ္တာရပ်ခံအပ်ပါသည်။');
+      setErrorMsg(
+        lang === 'mm'
+          ? 'လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန် မေတ္တာရပ်ခံအပ်ပါသည်။'
+          : 'Insufficient balance. Please top up your wallet to continue.'
+      );
       return;
     }
 
@@ -179,7 +195,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
       if (onBetPlaced) onBetPlaced(res);
     } catch (err) {
       console.error('Error placing 3D bet:', err);
-      setErrorMsg(err.message || '3D ထိုးခြင်း မအောင်မြင်ပါ');
+      setErrorMsg(err.message || (lang === 'mm' ? '3D ထိုးခြင်း မအောင်မြင်ပါ' : 'Failed to place 3D bet'));
     } finally {
       setSubmitting(false);
     }
@@ -213,14 +229,16 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-lg font-black text-white tracking-wide">
-                    Thai 3D (ထိုင်း ၃ လုံးထီ)
+                    {lang === 'mm' ? 'Thai 3D (ထိုင်း ၃ လုံးထီ)' : 'Thai 3D Lottery'}
                   </h2>
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-purple-500/20 text-purple-300 border border-purple-400/40 animate-pulse">
                     OFFICIAL
                   </span>
                 </div>
                 <p className="text-xs text-purple-400/80 font-sans mt-0.5">
-                  Thai Government Official Lottery (လစဉ် ၁ ရက် နှင့် ၁၆ ရက်နေ့ ၀၃:၃၀ PM ပေါက်စဉ်)
+                  {lang === 'mm'
+                    ? 'Thai Government Official Lottery (လစဉ် ၁ ရက် နှင့် ၁၆ ရက်နေ့ ၀၃:၃၀ PM ပေါက်စဉ်)'
+                    : 'Thai Government Official Lottery (1st & 16th of each month at 03:30 PM MMT)'}
                 </p>
               </div>
             </div>
@@ -228,8 +246,12 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
             {/* Payout Badges */}
             <div className="flex items-center gap-2 font-mono">
               <div className="bg-purple-950/80 border border-purple-500/40 px-4 py-2 rounded-xl text-center shadow-inner">
-                <span className="text-[9px] text-purple-300/80 uppercase font-bold block">တည့် / R ပေါက်ဆ</span>
-                <span className="text-base font-black text-purple-200">{straightPayout} ဆ</span>
+                <span className="text-[9px] text-purple-300/80 uppercase font-bold block">
+                  {lang === 'mm' ? 'တည့် / R ပေါက်ဆ' : 'Straight / R Rate'}
+                </span>
+                <span className="text-base font-black text-purple-200">
+                  {lang === 'mm' ? `${num(straightPayout)} ဆ` : `${straightPayout}x`}
+                </span>
               </div>
             </div>
           </div>
@@ -239,18 +261,22 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
               <div className="flex items-center gap-2 text-slate-300">
                 <Calendar className="w-4 h-4 text-purple-400" />
-                <span>ထွက်မည့်ရက်စွဲ: <strong className="text-white">{currentDraw?.draw_date || 'Upcoming'}</strong></span>
+                <span>{lang === 'mm' ? 'ထွက်မည့်ရက်စွဲ:' : 'Draw Date:'} <strong className="text-white">{currentDraw?.draw_date || 'Upcoming'}</strong></span>
               </div>
               <div className="flex items-center gap-2 text-slate-300">
                 <Clock className="w-4 h-4 text-purple-400" />
-                <span>ထိုးကြေးပိတ်ချိန်: <strong className="text-amber-300">{currentDraw?.cutoff_time_mmt || '02:30 PM'}</strong></span>
+                <span>{lang === 'mm' ? 'ထိုးကြေးပိတ်ချိန်:' : 'Cutoff:'} <strong className="text-amber-300">{currentDraw?.cutoff_time_mmt || '02:30 PM'}</strong></span>
               </div>
             </div>
 
             {currentDraw && currentDraw.status !== 'OPEN' && (
               <div className="p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/50 text-rose-300 text-xs font-sans font-bold flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>ယခုပွဲစဉ် ({currentDraw.draw_date}) အား ထိုးကြေးပိတ်ထားပြီး ဖြစ်ပါသည် (Betting is closed).</span>
+                <span>
+                  {lang === 'mm'
+                    ? `ယခုပွဲစဉ် (${currentDraw.draw_date}) အား ထိုးကြေးပိတ်ထားပြီး ဖြစ်ပါသည် (Betting is closed).`
+                    : `Draw (${currentDraw.draw_date}) betting is currently closed.`}
+                </span>
               </div>
             )}
           </div>
@@ -263,7 +289,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-bold text-purple-300">
-                ထိုးလိုသည့် ပုံစံ ရွေးချယ်ပါ (Bet Type):
+                {lang === 'mm' ? 'ထိုးလိုသည့် ပုံစံ ရွေးချယ်ပါ (Bet Type):' : 'Select Bet Type:'}
               </label>
               <button
                 type="button"
@@ -273,7 +299,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
               >
                 <Dices className="w-3.5 h-3.5 text-purple-300" />
                 <Sparkles className="w-3.5 h-3.5 text-fuchsia-300" />
-                <span>Lucky Number Pick (ကံစမ်းဂဏန်း)</span>
+                <span>{lang === 'mm' ? 'Lucky Number Pick (ကံစမ်းဂဏန်း)' : 'Lucky Pick'}</span>
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs font-bold font-sans">
@@ -286,8 +312,10 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
                     : 'bg-slate-950/80 border-purple-950 text-slate-400 hover:text-white'
                 }`}
               >
-                <span className="block text-sm">🎯 တည့် (Straight)</span>
-                <span className="text-[10px] opacity-80 block font-mono mt-0.5">{straightPayout} ဆ အပြည့်</span>
+                <span className="block text-sm">{lang === 'mm' ? '🎯 တည့် (Straight)' : '🎯 Straight'}</span>
+                <span className="text-[10px] opacity-80 block font-mono mt-0.5">
+                  {lang === 'mm' ? `${num(straightPayout)} ဆ အပြည့်` : `${straightPayout}x Full Payout`}
+                </span>
               </button>
 
               <button
@@ -299,8 +327,10 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
                     : 'bg-slate-950/80 border-purple-950 text-slate-400 hover:text-white'
                 }`}
               >
-                <span className="block text-sm">🔀 ပတ်လည် (R / 6 အာ)</span>
-                <span className="text-[10px] opacity-80 block font-mono mt-0.5">ဂဏန်း ၆ လုံးစလုံး တည့်ပေါက် ({straightPayout} ဆ)</span>
+                <span className="block text-sm">{lang === 'mm' ? '🔀 ပတ်လည် (R / 6 အာ)' : '🔀 Permutation (R / Box)'}</span>
+                <span className="text-[10px] opacity-80 block font-mono mt-0.5">
+                  {lang === 'mm' ? `ဂဏန်း ၆ လုံးစလုံး တည့်ပေါက် (${num(straightPayout)} ဆ)` : `All permutations (${straightPayout}x each)`}
+                </span>
               </button>
             </div>
           </div>
@@ -311,7 +341,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-bold text-purple-300">
-                    3D ဂဏန်း ရိုက်ထည့်ပါ (000 – 999)
+                    {lang === 'mm' ? '3D ဂဏန်း ရိုက်ထည့်ပါ (000 – 999)' : 'Enter 3D Number (000 – 999)'}
                   </label>
                   <button
                     type="button"
@@ -335,7 +365,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
 
               <div>
                 <label className="text-xs font-bold text-purple-300 block mb-1">
-                  ထိုးကြေးငွေ (Stake Amount)
+                  {lang === 'mm' ? 'ထိုးကြေးငွေ (Stake Amount)' : 'Stake Amount (MMK)'}
                 </label>
                 <div className="relative">
                   <input
@@ -348,7 +378,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
                     className="w-full px-4 py-3 rounded-2xl bg-slate-950 border border-purple-500/40 text-purple-200 font-mono font-black text-lg focus:outline-none focus:border-purple-400 pr-12"
                   />
                   <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 font-sans">
-                    ကျပ်
+                    {t('currencySymbol')}
                   </span>
                 </div>
 
@@ -376,7 +406,9 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
             {betType === 'r' && numberInput.length === 3 && (
               <div className="p-3 rounded-xl bg-purple-950/60 border border-purple-500/30 text-xs text-purple-200 space-y-1 font-mono animate-fade-in">
                 <span className="font-bold font-sans text-purple-300 block">
-                  ပတ်လည် ဂဏန်းများ ({getPermutations(numberInput).length} လုံး စုစုပေါင်း Ks {(stakeAmount * getPermutations(numberInput).length).toLocaleString()}):
+                  {lang === 'mm'
+                    ? `ပတ်လည် ဂဏန်းများ (${getPermutations(numberInput).length} လုံး စုစုပေါင်း ${formatMoney(stakeAmount * getPermutations(numberInput).length)}):`
+                    : `Permutations (${getPermutations(numberInput).length} combos • Total ${formatMoney(stakeAmount * getPermutations(numberInput).length)}):`}
                 </span>
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {getPermutations(numberInput).map(c => (
@@ -397,7 +429,9 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
                   : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
               }`}
             >
-              {currentDraw?.status === 'OPEN' ? '+ 3D ဂဏန်း ထည့်သွင်းမည် (Add to Slip)' : 'ထိုးကြေးပိတ်ထားပါသည် (Betting Closed)'}
+              {currentDraw?.status === 'OPEN'
+                ? (lang === 'mm' ? '+ 3D ဂဏန်း ထည့်သွင်းမည် (Add to Slip)' : '+ Add 3D Number to Slip')
+                : (lang === 'mm' ? 'ထိုးကြေးပိတ်ထားပါသည် (Betting Closed)' : 'Betting Closed')}
             </button>
           </form>
 
@@ -415,7 +449,9 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
               <div className="w-8 h-8 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center font-black text-sm border border-purple-400/40">
                 3D
               </div>
-              <h3 className="font-extrabold text-white text-base">3D Live Bet Slip (ထိုးမည့်ဘောက်ချာ)</h3>
+              <h3 className="font-extrabold text-white text-base">
+                {lang === 'mm' ? '3D Live Bet Slip (ထိုးမည့်ဘောက်ချာ)' : '3D Live Bet Slip'}
+              </h3>
             </div>
             {selectedItems.length > 0 && (
               <button
@@ -423,7 +459,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
                 className="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer font-bold"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>အားလုံးဖျက်မည်</span>
+                <span>{lang === 'mm' ? 'အားလုံးဖျက်မည်' : 'Clear All'}</span>
               </button>
             )}
           </div>
@@ -431,11 +467,11 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
           {/* Draw Info */}
           <div className="mt-3 bg-slate-950/80 border border-purple-500/20 p-3 rounded-2xl flex items-center justify-between text-xs font-mono">
             <div>
-              <span className="text-slate-400 block text-[10px] font-sans">ထွက်မည့်ရက်:</span>
+              <span className="text-slate-400 block text-[10px] font-sans">{lang === 'mm' ? 'ထွက်မည့်ရက်:' : 'Draw Date:'}</span>
               <span className="font-bold text-purple-300">{currentDraw?.draw_date || 'Upcoming'}</span>
             </div>
             <div className="text-right">
-              <span className="text-slate-400 block text-[10px] font-sans">ပိတ်ချိန်:</span>
+              <span className="text-slate-400 block text-[10px] font-sans">{lang === 'mm' ? 'ပိတ်ချိန်:' : 'Cutoff:'}</span>
               <span className="text-white font-bold">{currentDraw?.cutoff_time_mmt || '02:30 PM'}</span>
             </div>
           </div>
@@ -445,8 +481,10 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
             {selectedItems.length === 0 ? (
               <div className="py-12 text-center text-slate-500 space-y-2 text-xs">
                 <Coins className="w-8 h-8 mx-auto text-purple-600/40" />
-                <p>3D ထိုးမည့်ဂဏန်းများ မရွေးချယ်ရသေးပါ</p>
-                <p className="text-[11px] text-slate-600">ဘယ်ဘက်မှ ဂဏန်းနှင့် ပုံစံရွေးချယ်၍ ထည့်သွင်းပါ</p>
+                <p>{lang === 'mm' ? '3D ထိုးမည့်ဂဏန်းများ မရွေးချယ်ရသေးပါ' : 'No 3D numbers added yet'}</p>
+                <p className="text-[11px] text-slate-600">
+                  {lang === 'mm' ? 'ဘယ်ဘက်မှ ဂဏန်းနှင့် ပုံစံရွေးချယ်၍ ထည့်သွင်းပါ' : 'Enter a 3D number and bet type on the left'}
+                </p>
               </div>
             ) : (
               selectedItems.map((item, idx) => (
@@ -467,7 +505,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
 
                     <div className="flex items-center gap-3">
                       <span className="font-black text-white">
-                        Ks {item.totalStake.toLocaleString()}
+                        {formatMoney(item.totalStake)}
                       </span>
                       <button
                         onClick={() => removeItem(item.id)}
@@ -480,7 +518,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
 
                   {item.combinationCount > 1 && (
                     <div className="text-[10px] text-slate-400 font-sans flex flex-wrap gap-1">
-                      <span>ပတ်လည် {item.combinationCount} လုံး:</span>
+                      <span>{lang === 'mm' ? `ပတ်လည် ${item.combinationCount} လုံး:` : `${item.combinationCount} Permutations:`}</span>
                       {item.combos.map(c => (
                         <span key={c} className="text-purple-300 font-mono font-bold">{c}</span>
                       ))}
@@ -494,21 +532,23 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
           {/* Totals & Potential Win */}
           <div className="border-t border-purple-900/60 pt-4 space-y-2 text-xs">
             <div className="flex justify-between text-slate-400">
-              <span>စုစုပေါင်း ထိုးကွက်အရေအတွက်:</span>
+              <span>{lang === 'mm' ? 'စုစုပေါင်း ထိုးကွက်အရေအတွက်:' : 'Total Combinations:'}</span>
               <span className="font-mono font-bold text-white">
-                {selectedItems.reduce((acc, i) => acc + i.combinationCount, 0)} ကွက်
+                {num(selectedItems.reduce((acc, i) => acc + i.combinationCount, 0))} {lang === 'mm' ? 'ကွက်' : 'Nos'}
               </span>
             </div>
             <div className="flex justify-between text-sm font-black">
-              <span className="text-slate-200">စုစုပေါင်း ထိုးကြေးငွေ:</span>
+              <span className="text-slate-200">{lang === 'mm' ? 'စုစုပေါင်း ထိုးကြေးငွေ:' : 'Total Stake:'}</span>
               <span className="text-purple-400 font-mono text-base">
-                Ks {totalStake.toLocaleString()}
+                {formatMoney(totalStake)}
               </span>
             </div>
             <div className="flex justify-between text-xs text-slate-400">
-              <span>တည့်ပေါက်ပါက အနိုင်ရငွေ (၇၀၀ ဆ):</span>
+              <span>
+                {lang === 'mm' ? `တည့်ပေါက်ပါက အနိုင်ရငွေ (${num(straightPayout)} ဆ):` : `Est. Straight Win (${straightPayout}x):`}
+              </span>
               <span className="font-mono font-bold text-emerald-400">
-                Ks {((selectedItems[0]?.amount || 1000) * straightPayout).toLocaleString()}
+                {formatMoney((selectedItems[0]?.amount || 1000) * straightPayout)}
               </span>
             </div>
           </div>
@@ -517,14 +557,14 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
           <div className="mt-4 pt-3 border-t border-purple-900/60 text-xs">
             {isAgent && isCreditEnabled ? (
               <div className="flex items-center justify-between text-amber-300 font-mono">
-                <span>အေးဂျင့် Credit လက်ကျန်:</span>
-                <span className="font-bold">Ks {availableCredit.toLocaleString()}</span>
+                <span>{lang === 'mm' ? 'အေးဂျင့် Credit လက်ကျန်:' : 'Available Agent Credit:'}</span>
+                <span className="font-bold">{formatMoney(availableCredit)}</span>
               </div>
             ) : (
               <div className="flex items-center justify-between text-slate-300 font-mono">
-                <span>အကောင့်လက်ကျန်ငွေ:</span>
+                <span>{lang === 'mm' ? 'အကောင့်လက်ကျန်ငွေ:' : 'Wallet Balance:'}</span>
                 <span className={`font-bold ${user && user.balance >= totalStake ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  Ks {(user?.balance || 0).toLocaleString()}
+                  {formatMoney(user?.balance || 0)}
                 </span>
               </div>
             )}
@@ -546,7 +586,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-amber-950 cursor-pointer"
               >
                 <Wallet className="w-4 h-4" />
-                <span>ငွေဖြည့်သွင်းမည် (Top Up Wallet)</span>
+                <span>{lang === 'mm' ? 'ငွေဖြည့်သွင်းမည် (Top Up Wallet)' : 'Top Up Wallet'}</span>
               </button>
             ) : (
               <button
@@ -557,12 +597,12 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
                 {submitting ? (
                   <>
                     <RotateCcw className="w-4 h-4 animate-spin" />
-                    <span>ထိုးကြေး ပေးပို့နေပါသည်...</span>
+                    <span>{lang === 'mm' ? 'ထိုးကြေး ပေးပို့နေပါသည်...' : 'Submitting 3D Bet...'}</span>
                   </>
                 ) : (
                   <>
                     <Zap className="w-4 h-4" />
-                    <span>3D ထိုးမည် (Place 3D Bet)</span>
+                    <span>{lang === 'mm' ? '3D ထိုးမည် (Place 3D Bet)' : 'Place 3D Bet'}</span>
                   </>
                 )}
               </button>
@@ -582,24 +622,26 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
             </div>
 
             <div>
-              <h3 className="font-black text-white text-lg">3D ထိုးခြင်း အောင်မြင်ပါသည်!</h3>
+              <h3 className="font-black text-white text-lg">
+                {lang === 'mm' ? '3D ထိုးခြင်း အောင်မြင်ပါသည်!' : '3D Bet Placed Successfully!'}
+              </h3>
               <p className="text-xs text-slate-400 mt-1">
-                ဘောက်ချာကုဒ်: <strong className="text-purple-300 font-mono">{successSlip.slip_code}</strong>
+                {lang === 'mm' ? 'ဘောက်ချာကုဒ်:' : 'Slip Code:'} <strong className="text-purple-300 font-mono">{successSlip.slip_code}</strong>
               </p>
             </div>
 
             <div className="bg-slate-950 p-3.5 rounded-2xl border border-purple-900/60 font-mono text-xs space-y-1.5 text-left">
               <div className="flex justify-between">
-                <span className="text-slate-400">ပွဲစဉ်ရက်စွဲ:</span>
+                <span className="text-slate-400">{lang === 'mm' ? 'ပွဲစဉ်ရက်စွဲ:' : 'Draw Date:'}</span>
                 <span className="text-white font-bold">{successSlip.draw_date || 'Upcoming'}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">စုစုပေါင်း ထိုးကြေး:</span>
-                <span className="text-purple-400 font-black">Ks {successSlip.total_stake?.toLocaleString()}</span>
+                <span className="text-slate-400">{lang === 'mm' ? 'စုစုပေါင်း ထိုးကြေး:' : 'Total Stake:'}</span>
+                <span className="text-purple-400 font-black">{formatMoney(successSlip.total_stake || 0)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">ထိုးကွက်အရေအတွက်:</span>
-                <span className="text-white font-bold">{successSlip.items?.length || 0} ကွက်</span>
+                <span className="text-slate-400">{lang === 'mm' ? 'ထိုးကွက်အရေအတွက်:' : 'Combinations:'}</span>
+                <span className="text-white font-bold">{num(successSlip.items?.length || 0)} {lang === 'mm' ? 'ကွက်' : 'Nos'}</span>
               </div>
             </div>
 
@@ -607,7 +649,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
               onClick={() => setSuccessSlip(null)}
               className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs uppercase tracking-wider transition-all cursor-pointer"
             >
-              ကောင်းပြီ (Close)
+              {lang === 'mm' ? 'ကောင်းပြီ (Close)' : 'Close'}
             </button>
           </div>
         </div>

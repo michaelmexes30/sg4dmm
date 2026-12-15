@@ -390,12 +390,14 @@ export default function BetHistory({ onBetNow, targetSlipCode }) {
                             ? 'bg-amber-950/80 text-amber-300 border-amber-500/40'
                             : 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
                         }`}>
-                          {sessionName === 'morning' ? '☀️ မနက် (၁၂:၀၁)' : '🌙 ညနေ (၀၄:၃၀)'}
+                          {sessionName === 'morning'
+                            ? (lang === 'mm' ? '☀️ မနက် (၁၂:၀၁)' : '☀️ Morning (12:01)')
+                            : (lang === 'mm' ? '🌙 ညနေ (၀၄:၃၀)' : '🌙 Evening (04:30)')}
                         </span>
                       )}
 
                       <span className="text-[11px] text-slate-400 font-sans font-medium">
-                        ({formatDigits(items.length)} ကွက်)
+                        ({formatDigits(items.length)} {lang === 'mm' ? 'ကွက်' : 'Nos'})
                       </span>
                     </div>
 
@@ -427,33 +429,36 @@ export default function BetHistory({ onBetNow, targetSlipCode }) {
                       <div className="flex items-center gap-1.5 text-white font-black text-sm sm:text-base">
                         <Calendar className={`w-4 h-4 shrink-0 ${is2D ? 'text-emerald-400' : is3D ? 'text-purple-400' : 'text-gold-400'}`} />
                         <span>
-                          ထွက်မည့်ရက်: <strong className={`font-mono ${is2D ? 'text-emerald-300' : is3D ? 'text-purple-300' : 'text-gold-300'}`}>{formatDigits(effectiveDrawDate)}</strong>
+                          {lang === 'mm' ? 'ထွက်မည့်ရက်:' : 'Draw Date:'}{' '}
+                          <strong className={`font-mono ${is2D ? 'text-emerald-300' : is3D ? 'text-purple-300' : 'text-gold-300'}`}>{formatDigits(effectiveDrawDate)}</strong>
                         </span>
                         {is2D && (
                           <span className="text-xs text-slate-300 font-normal hidden sm:inline">
-                            ({sessionName === 'morning' ? 'မနက်ပိုင်း ၁၂:၀၁' : 'ညနေပိုင်း ၀၄:၃၀'})
+                            ({sessionName === 'morning'
+                              ? (lang === 'mm' ? 'မနက်ပိုင်း ၁၂:၀၁' : 'Morning 12:01')
+                              : (lang === 'mm' ? 'ညနေပိုင်း ၀၄:၃၀' : 'Evening 04:30')})
                           </span>
                         )}
                       </div>
 
                       <div className="flex items-center gap-2 text-[10.5px] text-slate-400 font-mono mt-0.5 truncate">
-                        <span>ထိုးချိန်: {formatDateTime(slip.created_at)}</span>
+                        <span>{lang === 'mm' ? 'ထိုးချိန်:' : 'Bet Time:'} {formatDateTime(slip.created_at)}</span>
                         <span>•</span>
                         <span>{slip.slip_code}</span>
                       </div>
                     </div>
 
-                    {/* Right: Total ငွေအမောင့် (Total Stake) */}
+                    {/* Right: Total Stake */}
                     <div className="text-right shrink-0">
                       <span className="text-[10px] uppercase font-bold text-slate-400 block font-sans">
-                        စုစုပေါင်း ထိုးငွေ
+                        {lang === 'mm' ? 'စုစုပေါင်း ထိုးငွေ' : 'Total Stake'}
                       </span>
                       <span className={`font-mono font-black text-base sm:text-lg block ${is2D ? 'text-emerald-300' : is3D ? 'text-purple-300' : 'text-gold-300'}`}>
-                        Ks {formatMoney(slip.total_stake)}
+                        {formatMoney(slip.total_stake)}
                       </span>
                       {slip.status === 'WON' && (
                         <span className="font-mono font-black text-amber-300 text-xs block text-right mt-0.5 animate-pulse">
-                          🏆 +Ks {formatMoney(slip.total_payout)}
+                          🏆 +{formatMoney(slip.total_payout)}
                         </span>
                       )}
                     </div>
@@ -473,27 +478,29 @@ export default function BetHistory({ onBetNow, targetSlipCode }) {
                         : 'bg-slate-950/80 border-gold-500/30'
                     }`}>
                       <div>
-                        <span className="text-[10px] text-slate-400 block font-sans">ထီဖွင့်မည့်ရက်:</span>
+                        <span className="text-[10px] text-slate-400 block font-sans">{lang === 'mm' ? 'ထီဖွင့်မည့်ရက်:' : 'Draw Date:'}</span>
                         <span className="font-bold text-white text-sm">{formatDigits(effectiveDrawDate)}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 block font-sans">ပွဲစဉ် / အချိန်:</span>
+                        <span className="text-[10px] text-slate-400 block font-sans">{lang === 'mm' ? 'ပွဲစဉ် / အချိန်:' : 'Session / Time:'}</span>
                         <span className={`font-bold text-sm ${is2D ? 'text-emerald-300' : is3D ? 'text-purple-300' : 'text-gold-300'}`}>
                           {is2D 
-                            ? (sessionName === 'morning' ? '☀️ မနက်ပိုင်း (၁၂:၀၁)' : '🌙 ညနေပိုင်း (၀၄:၃၀)') 
+                            ? (sessionName === 'morning'
+                              ? (lang === 'mm' ? '☀️ မနက်ပိုင်း (၁၂:၀၁)' : '☀️ Morning (12:01)')
+                              : (lang === 'mm' ? '🌙 ညနေပိုင်း (၀၄:၃၀)' : '🌙 Evening (04:30)'))
                             : is3D 
-                            ? '🎲 Thai 3D (၀၃:၃၀ PM)' 
+                            ? (lang === 'mm' ? '🎲 Thai 3D (၀၃:၃၀ PM)' : '🎲 Thai 3D (03:30 PM)')
                             : `🦚 4D (#${slip.draw_number || '-'})`}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 block font-sans">ထိုးကွက် စုစုပေါင်း:</span>
-                        <span className="font-bold text-white text-sm">{formatDigits(items.length)} ကွက်</span>
+                        <span className="text-[10px] text-slate-400 block font-sans">{lang === 'mm' ? 'ထိုးကွက် စုစုပေါင်း:' : 'Total Numbers:'}</span>
+                        <span className="font-bold text-white text-sm">{formatDigits(items.length)} {lang === 'mm' ? 'ကွက်' : 'Nos'}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 block font-sans">စုစုပေါင်း ထိုးငွေ:</span>
+                        <span className="text-[10px] text-slate-400 block font-sans">{lang === 'mm' ? 'စုစုပေါင်း ထိုးငွေ:' : 'Total Stake:'}</span>
                         <span className={`font-bold text-sm ${is2D ? 'text-emerald-300' : is3D ? 'text-purple-300' : 'text-gold-300'}`}>
-                          Ks {formatMoney(slip.total_stake)}
+                          {formatMoney(slip.total_stake)}
                         </span>
                       </div>
                     </div>
@@ -545,7 +552,7 @@ export default function BetHistory({ onBetNow, targetSlipCode }) {
                                     </span>
                                   </div>
                                   <span className="text-[10px] text-gray-300 opacity-90 mt-0.5 block">
-                                    {win.multiplier ? `(${formatDigits(win.multiplier)}x ဆုကြေး)` : ''}
+                                    {win.multiplier ? `(${formatDigits(win.multiplier)}x ${lang === 'mm' ? 'ဆုကြေး' : 'Prize'})` : ''}
                                   </span>
                                 </div>
                                 <div className="text-right font-mono font-black text-xs sm:text-sm">
@@ -589,7 +596,7 @@ export default function BetHistory({ onBetNow, targetSlipCode }) {
                                 <span>{getItemLabel(item)}</span>
                                 {item.is_won === 1 && (
                                   <span className="text-[10px] bg-amber-400 text-dark-bg px-2 py-0.2 rounded font-black">
-                                    ★ ပေါက်ဂဏန်း
+                                    {lang === 'mm' ? '★ ပေါက်ဂဏန်း' : '★ WINNER'}
                                   </span>
                                 )}
                               </span>

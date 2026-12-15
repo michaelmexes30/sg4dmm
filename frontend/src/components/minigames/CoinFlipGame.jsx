@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { sound } from '../../utils/soundEffects';
 import { Sparkles, RotateCcw, Crown, Flower2 } from 'lucide-react';
 
@@ -8,6 +9,7 @@ const PRESET_STAKES = [100, 200, 500, 1000, 2000, 5000, 10000];
 
 export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
   const { user, refreshProfile } = useAuth();
+  const { lang, formatMoney } = useLanguage();
   const [stake, setStake] = useState(500);
   const [choice, setChoice] = useState('HEAD'); // 'HEAD' | 'TAIL'
   const [flipping, setFlipping] = useState(false);
@@ -18,7 +20,11 @@ export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
   const handleFlip = async () => {
     if (flipping) return;
     if ((user?.balance || 0) < stake) {
-      setErrorMsg('လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန်');
+      setErrorMsg(
+        lang === 'mm'
+          ? 'လက်ကျန်ငွေ မလုံလောက်ပါခင်ဗျာ။ ငွေဖြည့်သွင်းပေးပါရန်'
+          : 'Insufficient balance. Please top up to play.'
+      );
       return;
     }
 
@@ -55,7 +61,7 @@ export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
 
     } catch (err) {
       setFlipping(false);
-      setErrorMsg(err.message || 'ပစ်၍ မရပါခင်ဗျာ');
+      setErrorMsg(err.message || (lang === 'mm' ? 'ပစ်၍ မရပါခင်ဗျာ' : 'Failed to flip coin'));
     }
   };
 
@@ -82,16 +88,20 @@ export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
             <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-amber-600 via-amber-400 to-amber-200 border-4 border-amber-300 shadow-2xl flex flex-col items-center justify-center p-3 text-slate-950 [backface-visibility:hidden]">
               <div className="w-full h-full rounded-full border-2 border-dashed border-amber-800/40 flex flex-col items-center justify-center">
                 <Crown className="w-10 h-10 sm:w-12 sm:h-12 fill-amber-950 text-amber-950" />
-                <span className="font-black text-sm sm:text-base mt-1 tracking-wider">ခေါင်း</span>
+                <span className="font-black text-sm sm:text-base mt-1 tracking-wider">
+                  {lang === 'mm' ? 'ခေါင်း' : 'HEAD'}
+                </span>
                 <span className="text-[10px] font-bold text-amber-950/80 uppercase font-mono">HEAD</span>
               </div>
             </div>
 
-            {/* Back: TAIL (ပန်း) */}
+            {/* Back: TAIL */}
             <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-rose-500 via-pink-400 to-amber-200 border-4 border-pink-300 shadow-2xl flex flex-col items-center justify-center p-3 text-slate-950 [backface-visibility:hidden] [transform:rotateY(180deg)]">
               <div className="w-full h-full rounded-full border-2 border-dashed border-pink-900/40 flex flex-col items-center justify-center">
                 <Flower2 className="w-10 h-10 sm:w-12 sm:h-12 fill-rose-950 text-rose-950" />
-                <span className="font-black text-sm sm:text-base mt-1 tracking-wider">ပန်း</span>
+                <span className="font-black text-sm sm:text-base mt-1 tracking-wider">
+                  {lang === 'mm' ? 'ပန်း' : 'TAIL'}
+                </span>
                 <span className="text-[10px] font-bold text-rose-950/80 uppercase font-mono">TAIL</span>
               </div>
             </div>
@@ -113,7 +123,7 @@ export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
             }`}
           >
             <Crown className="w-4 h-4" />
-            <span>ခေါင်း (HEAD)</span>
+            <span>{lang === 'mm' ? 'ခေါင်း (HEAD)' : 'HEAD'}</span>
             <span className="text-[10px] bg-black/20 px-1.5 py-0.5 rounded font-mono">1.96x</span>
           </button>
 
@@ -130,7 +140,7 @@ export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
             }`}
           >
             <Flower2 className="w-4 h-4" />
-            <span>ပန်း (TAIL)</span>
+            <span>{lang === 'mm' ? 'ပန်း (TAIL)' : 'TAIL'}</span>
             <span className="text-[10px] bg-black/20 px-1.5 py-0.5 rounded font-mono">1.96x</span>
           </button>
         </div>
@@ -143,12 +153,19 @@ export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
               : 'bg-rose-500/20 border-rose-500/50 text-rose-300'
           }`}>
             <div className="text-xl font-black">
-              {lastResult.is_win ? '🎉 ဂုဏ်ယူပါသည်! နိုင်ပါသည်' : '😢 မှန်းဆမှု လွဲသွားပါသည်'}
+              {lastResult.is_win
+                ? (lang === 'mm' ? '🎉 ဂုဏ်ယူပါသည်! နိုင်ပါသည်' : '🎉 Congratulations! You Won!')
+                : (lang === 'mm' ? '😢 မှန်းဆမှု လွဲသွားပါသည်' : '😢 Better luck next flip!')}
             </div>
             <div className="text-xs text-slate-300 mt-1">
-              ကျရောက်သည့်ဘက်: <strong className="text-white text-sm font-bold">{lastResult.outcome === 'HEAD' ? '👑 ခေါင်း' : '🌸 ပန်း'}</strong>
+              {lang === 'mm' ? 'ကျရောက်သည့်ဘက်:' : 'Result:'}{' '}
+              <strong className="text-white text-sm font-bold">
+                {lastResult.outcome === 'HEAD'
+                  ? (lang === 'mm' ? '👑 ခေါင်း' : '👑 HEAD')
+                  : (lang === 'mm' ? '🌸 ပန်း' : '🌸 TAIL')}
+              </strong>
               {lastResult.is_win && (
-                <> | ရရှိငွေ: <strong className="text-emerald-400 font-mono font-bold">+{lastResult.payout.toLocaleString()} ကျပ်</strong></>
+                <> | {lang === 'mm' ? 'ရရှိငွေ:' : 'Payout:'} <strong className="text-emerald-400 font-mono font-bold">+{formatMoney(lastResult.payout)}</strong></>
               )}
             </div>
           </div>
@@ -164,7 +181,7 @@ export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
       {/* Stake Selection & Controls Area */}
       <div className="bg-dark-card border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
         <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
-          <span>ထိုးကြေးငွေ ရွေးချယ်ပါ (Bet Amount):</span>
+          <span>{lang === 'mm' ? 'ထိုးကြေးငွေ ရွေးချယ်ပါ (Bet Amount):' : 'Select Bet Amount:'}</span>
           <span className="text-amber-400 font-mono text-sm font-black">{stake.toLocaleString()} MMK</span>
         </div>
 
@@ -194,7 +211,7 @@ export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
             onClick={onOpenDeposit}
             className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-black text-sm uppercase tracking-wider shadow-lg shadow-amber-950 cursor-pointer flex items-center justify-center gap-2"
           >
-            <span>ငွေဖြည့်သွင်းမည် (Top Up to Play)</span>
+            <span>{lang === 'mm' ? 'ငွေဖြည့်သွင်းမည် (Top Up to Play)' : 'Top Up Wallet to Play'}</span>
           </button>
         ) : (
           <button
@@ -205,12 +222,12 @@ export default function CoinFlipGame({ onOpenDeposit, onBalanceChange }) {
             {flipping ? (
               <>
                 <RotateCcw className="w-5 h-5 animate-spin" />
-                <span>ဒင်္ဂါးပြား ပစ်နေပါသည်...</span>
+                <span>{lang === 'mm' ? 'ဒင်္ဂါးပြား ပစ်နေပါသည်...' : 'Flipping Coin...'}</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-5 h-5 fill-slate-950" />
-                <span>ပစ်မည် (FLIP - {stake.toLocaleString()} MMK)</span>
+                <span>{lang === 'mm' ? `ပစ်မည် (FLIP - ${stake.toLocaleString()} MMK)` : `FLIP (${stake.toLocaleString()} MMK)`}</span>
               </>
             )}
           </button>
