@@ -215,12 +215,12 @@ export default function Navbar({ activeTab, setActiveTab, onOpenDeposit, onNavig
 
   return (
     <header className={`sticky top-0 ${showNotifDropdown ? 'z-50' : 'z-40'} w-full glass-panel-gold border-b border-gold-600/40 safe-area-top`}>
-      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 sm:h-20">
+      <div className="max-w-7xl mx-auto px-3 sm:px-5 lg:px-6">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 h-16 sm:h-[72px]">
           
           {/* Logo & Platform Name (Golden Peacock Theme) */}
-          <div className="flex items-center space-x-2 sm:space-x-3 cursor-pointer min-w-0" onClick={() => setActiveTab('home')}>
-            <div className="relative w-9 h-9 sm:w-12 sm:h-12 md:w-14 md:h-14 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-200 p-[1.5px] sm:p-[2px] shadow-gold-sm flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0 shrink overflow-hidden" onClick={() => setActiveTab('home')}>
+            <div className="relative w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-200 p-[1.5px] sm:p-[2px] shadow-gold-sm flex items-center justify-center shrink-0">
               <div className="w-full h-full bg-dark-bg rounded-[10px] sm:rounded-[14px] flex items-center justify-center overflow-hidden p-0.5 sm:p-1">
                 <img
                   src={logoImg}
@@ -230,19 +230,16 @@ export default function Navbar({ activeTab, setActiveTab, onOpenDeposit, onNavig
               </div>
             </div>
             <div className="min-w-0">
-              <div className="flex items-center space-x-1.5">
-                <span className="font-black text-sm sm:text-lg md:text-2xl tracking-tight gold-gradient-text whitespace-nowrap">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-black text-sm sm:text-base lg:text-lg tracking-tight gold-gradient-text whitespace-nowrap truncate leading-snug">
                   {lang === 'mm' ? 'SG4D ရွှေဥဒေါင်း' : 'SG4D Myanmar'}
                 </span>
-                <span className="hidden md:inline-block text-[10px] bg-gold-950 text-gold-300 font-extrabold px-2 py-0.5 rounded-full border border-gold-600/60 uppercase tracking-wider shrink-0">
-                  {t('peacockBadge')}
-                </span>
               </div>
-              <div className="flex items-center space-x-1.5">
-                <p className="text-[9px] sm:text-[10px] text-gold-400/90 tracking-wider uppercase font-semibold whitespace-nowrap truncate max-w-[110px] sm:max-w-none">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <p className="text-[9px] sm:text-[10px] text-gold-400/90 tracking-wider uppercase font-semibold whitespace-nowrap truncate max-w-[115px] sm:max-w-[170px]">
                   {lang === 'mm' ? 'စင်ကာပူ ၄လုံးထီ' : 'Official 4D Agent'}
                 </p>
-                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-gold-950/80 border border-gold-800/80 text-gold-400 font-bold" title="Version v1.2.0 (Updated: 2026-10-23)">
+                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-gold-950/80 border border-gold-800/80 text-gold-400 font-bold shrink-0" title="Version v1.2.0 (Updated: 2026-10-23)">
                   v1.2.0
                 </span>
               </div>
@@ -250,27 +247,27 @@ export default function Navbar({ activeTab, setActiveTab, onOpenDeposit, onNavig
           </div>
 
           {/* Timezone Ticker (Myanmar Standard Time UTC+6:30) */}
-          <div className="hidden md:flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-dark-card border border-gold-600/40 text-xs text-gold-300">
-            <Clock className="w-3.5 h-3.5 text-gold-400 animate-pulse" />
-            <span className="font-mono font-medium">{mmtTime}</span>
+          <div className="hidden md:flex lg:hidden 2xl:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-dark-card border border-gold-600/40 text-[11px] text-gold-300 whitespace-nowrap shrink-0">
+            <Clock className="w-3.5 h-3.5 text-gold-400 animate-pulse shrink-0" />
+            <span className="font-mono font-medium whitespace-nowrap">{mmtTime}</span>
           </div>
 
           {/* Nav Tabs (Golden Accents) */}
-          <nav className="hidden lg:flex items-center space-x-1.5">
+          <nav className="hidden lg:flex items-center gap-1 xl:gap-1.5 shrink-0">
             <button
               onClick={() => setActiveTab('home')}
-              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center space-x-1.5 ${
+              className={`px-3 xl:px-3.5 py-2 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 ${
                 activeTab === 'home'
                   ? 'bg-gradient-to-r from-gold-600 to-gold-500 text-dark-bg font-extrabold shadow-gold-sm'
                   : 'text-gray-300 hover:text-gold-200 hover:bg-dark-hover'
               }`}
             >
-              <Home className="w-4 h-4" />
+              <Home className="w-4 h-4 shrink-0" />
               <span>{t('tabHome')}</span>
             </button>
             <button
               onClick={() => setActiveTab('betting')}
-              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+              className={`px-3 xl:px-3.5 py-2 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap shrink-0 transition-all ${
                 activeTab === 'betting'
                   ? 'bg-gradient-to-r from-gold-600 to-gold-500 text-dark-bg font-extrabold shadow-gold-sm'
                   : 'text-gray-300 hover:text-gold-200 hover:bg-dark-hover'
@@ -280,41 +277,41 @@ export default function Navbar({ activeTab, setActiveTab, onOpenDeposit, onNavig
             </button>
             <button
               onClick={() => setActiveTab('results')}
-              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center space-x-1.5 ${
+              className={`px-3 xl:px-3.5 py-2 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 ${
                 activeTab === 'results'
                   ? 'bg-gradient-to-r from-gold-600 to-gold-500 text-dark-bg font-extrabold shadow-gold-sm'
                   : 'text-gray-300 hover:text-gold-200 hover:bg-dark-hover'
               }`}
             >
-              <Award className="w-4 h-4" />
+              <Award className="w-4 h-4 shrink-0" />
               <span>{t('tabResults')}</span>
             </button>
             <button
               onClick={() => setActiveTab('history')}
-              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center space-x-1.5 ${
+              className={`px-3 xl:px-3.5 py-2 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 ${
                 activeTab === 'history'
                   ? 'bg-gradient-to-r from-gold-600 to-gold-500 text-dark-bg font-extrabold shadow-gold-sm'
                   : 'text-gray-300 hover:text-gold-200 hover:bg-dark-hover'
               }`}
             >
-              <ReceiptText className="w-4 h-4" />
+              <ReceiptText className="w-4 h-4 shrink-0" />
               <span>{t('tabSlips')}</span>
             </button>
             <button
               onClick={() => setActiveTab('profile')}
-              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center space-x-1.5 ${
+              className={`px-3 xl:px-3.5 py-2 rounded-xl text-xs xl:text-sm font-bold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 ${
                 activeTab === 'profile'
                   ? 'bg-gradient-to-r from-gold-600 to-gold-500 text-dark-bg font-extrabold shadow-gold-sm'
                   : 'text-gray-300 hover:text-gold-200 hover:bg-dark-hover'
               }`}
             >
-              <User className="w-4 h-4" />
+              <User className="w-4 h-4 shrink-0" />
               <span>{t('tabProfile')}</span>
             </button>
           </nav>
 
           {/* User Section (Right: Balance, Noti, MM/EN) */}
-          <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {user ? (
               <div className="flex items-center space-x-1 sm:space-x-2 relative shrink-0">
                 
