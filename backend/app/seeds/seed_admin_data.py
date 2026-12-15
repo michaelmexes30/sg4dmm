@@ -45,10 +45,7 @@ def seed_admin_and_system_data():
                 is_simulated=False
             )
             db.add(u)
-        else:
-            existing.nickname = su["nickname"]
-            existing.role = su["role"]
-            existing.is_suspended = su["is_suspended"]
+        # Never overwrite existing staff nickname, role, or is_suspended on restart (P0-2)
 
     # 2. System Settings with 4-Tier Agent Commission
     try:
@@ -128,23 +125,37 @@ def seed_admin_and_system_data():
         )
         db.add(setting)
     else:
-        # Strictly ensure official company receiver accounts are synchronized
-        setting.kpay_phone = "09795007441"
-        setting.kpay_name = "Daw Myo Thiri Khin"
-        setting.wave_phone = "09894169717"
-        setting.wave_name = "Ye Win Htut"
-        # Update 4-Tier Commission & Turnover Settings
-        setting.agent_tier1_turnover = 3000000.0
-        setting.agent_tier1_commission = 15.0
-        setting.agent_tier2_turnover = 6000000.0
-        setting.agent_tier2_commission = 20.0
-        setting.agent_tier3_turnover = 10000000.0
-        setting.agent_tier3_commission = 25.0
-        setting.agent_tier4_turnover = 15000000.0
-        setting.agent_tier4_commission = 30.0
-        setting.agent_lvl2_target_turnover = 6000000.0
-        setting.agent_lvl3_target_turnover = 10000000.0
-        setting.agent_lvl4_target_turnover = 15000000.0
+        # Only populate receiver accounts and tier defaults if currently None/empty (never overwrite admin edits)
+        if not setting.kpay_phone:
+            setting.kpay_phone = "09795007441"
+        if not setting.kpay_name:
+            setting.kpay_name = "Daw Myo Thiri Khin"
+        if not setting.wave_phone:
+            setting.wave_phone = "09894169717"
+        if not setting.wave_name:
+            setting.wave_name = "Ye Win Htut"
+        if setting.agent_tier1_turnover is None:
+            setting.agent_tier1_turnover = 3000000.0
+        if setting.agent_tier1_commission is None:
+            setting.agent_tier1_commission = 15.0
+        if setting.agent_tier2_turnover is None:
+            setting.agent_tier2_turnover = 6000000.0
+        if setting.agent_tier2_commission is None:
+            setting.agent_tier2_commission = 20.0
+        if setting.agent_tier3_turnover is None:
+            setting.agent_tier3_turnover = 10000000.0
+        if setting.agent_tier3_commission is None:
+            setting.agent_tier3_commission = 25.0
+        if setting.agent_tier4_turnover is None:
+            setting.agent_tier4_turnover = 15000000.0
+        if setting.agent_tier4_commission is None:
+            setting.agent_tier4_commission = 30.0
+        if setting.agent_lvl2_target_turnover is None:
+            setting.agent_lvl2_target_turnover = 6000000.0
+        if setting.agent_lvl3_target_turnover is None:
+            setting.agent_lvl3_target_turnover = 10000000.0
+        if setting.agent_lvl4_target_turnover is None:
+            setting.agent_lvl4_target_turnover = 15000000.0
 
     # Ensure telegram_finance_group_id is restored if persisted
     from app.core.telegram_bot import _get_fallback_group_id

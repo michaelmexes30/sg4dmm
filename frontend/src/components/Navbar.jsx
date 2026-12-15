@@ -213,7 +213,7 @@ export default function Navbar({ activeTab, setActiveTab, onOpenDeposit, onNavig
   const unreadCount = notifications.filter(n => !n.is_read && !pendingReadIds.current.has(n.id)).length;
 
   return (
-    <header className={`sticky top-0 ${showNotifDropdown ? 'z-50' : 'z-40'} w-full glass-panel-gold border-b border-gold-600/40`}>
+    <header className={`sticky top-0 ${showNotifDropdown ? 'z-50' : 'z-40'} w-full glass-panel-gold border-b border-gold-600/40 safe-area-top`}>
       <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20">
           

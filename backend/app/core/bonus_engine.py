@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from typing import Dict, Any, List
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func
 
 from app.config import settings
@@ -53,13 +54,13 @@ def calculate_and_distribute_weekly_bonus(db: Session = None) -> Dict[str, Any]:
                 "total_bonus_distributed": 0.0
             }
 
-        # Query all active REAL players only (Exclude Agents, Admins, CS, and Bot Simulators)
+        # Query all active REAL players only with FOR UPDATE lock (Exclude Agents, Admins, CS, and Bot Simulators)
         players = db.query(User).filter(
             User.is_active == True,
             User.role == UserRole.USER,
             User.is_simulated == False,
             User.is_suspended == False
-        ).all()
+        ).order_by(User.id.asc()).with_for_update().all()
         
         # Load dynamic SystemSetting for rates & min qualifying bet
         sys_setting = db.query(SystemSetting).first()
@@ -118,6 +119,14 @@ def calculate_and_distribute_weekly_bonus(db: Session = None) -> Dict[str, Any]:
             qualifying_days_count = (1 if wed_qualifies else 0) + (1 if sat_qualifies else 0) + (1 if sun_qualifies else 0)
 
             if is_qualified:
+                already_for_player = db.query(WeeklyBonus).filter(
+                    WeeklyBonus.user_id == player.id,
+                    WeeklyBonus.week_start_date == prev_monday_str,
+                    WeeklyBonus.week_end_date == prev_sunday_str
+                ).first()
+                if already_for_player:
+                    continue
+
                 total_qualifying_bets = wed_stake + sat_stake + sun_stake
                 bonus_amount = round(total_qualifying_bets * bonus_rate, 2)
                 
@@ -195,7 +204,17 @@ def calculate_and_distribute_weekly_bonus(db: Session = None) -> Dict[str, Any]:
                 )
                 db.add(summary)
 
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return {
+                "status": "already_processed",
+                "message": f"Weekly bonus for {prev_monday_str} to {prev_sunday_str} was already processed concurrently.",
+                "settlement_date": settle_tuesday_str,
+                "qualified_players_count": 0,
+                "total_bonus_distributed": 0.0
+            }
 
         return {
             "status": "success",
@@ -244,7 +263,7 @@ def settle_weekly_agent_commissions(db: Session = None) -> Dict[str, Any]:
         prev_monday_str, prev_sunday_str, settle_tuesday_str = get_tuesday_settlement_dates(current_time)
         today_str = current_time.strftime("%Y-%m-%d")
 
-        agents = db.query(User).filter(User.role == UserRole.AGENT, User.is_active == True).all()
+        agents = db.query(User).filter(User.role == UserRole.AGENT, User.is_active == True).order_by(User.id.asc()).with_for_update().all()
 
         total_settled_commission = 0.0
         total_withheld_commission = 0.0
@@ -253,11 +272,11 @@ def settle_weekly_agent_commissions(db: Session = None) -> Dict[str, Any]:
         details = []
 
         for agent in agents:
-            # Query all un-settled commissions
+            # Query all un-settled commissions with row lock
             pending_logs = db.query(AgentCommissionLog).filter(
                 AgentCommissionLog.agent_id == agent.id,
                 AgentCommissionLog.is_settled == False
-            ).all()
+            ).with_for_update().all()
 
             pending_sum = sum(c.commission_amount for c in pending_logs)
 
@@ -403,18 +422,18 @@ def clear_agent_settlement_manually(agent_id: int, db: Session = None, admin_not
         close_db_at_end = True
 
     try:
-        agent = db.query(User).filter(User.id == agent_id, User.role == UserRole.AGENT).first()
+        agent = db.query(User).filter(User.id == agent_id, User.role == UserRole.AGENT).with_for_update().first()
         if not agent:
             return {"status": "error", "message": f"Agent ID {agent_id} not found."}
 
         current_time = now_mmt()
         today_str = current_time.strftime("%Y-%m-%d")
 
-        # Find any pending or withheld commissions
+        # Find any pending or withheld commissions with row lock
         pending_logs = db.query(AgentCommissionLog).filter(
             AgentCommissionLog.agent_id == agent.id,
             AgentCommissionLog.is_settled == False
-        ).all()
+        ).with_for_update().all()
 
         released_comm = sum(c.commission_amount for c in pending_logs)
         old_debt = agent.used_credit or 0.0

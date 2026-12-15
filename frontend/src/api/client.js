@@ -1,19 +1,24 @@
+import { Capacitor } from '@capacitor/core';
+
 export const getApiBase = () => {
   if (typeof window !== 'undefined') {
     const custom = localStorage.getItem('sg4d_api_base');
     if (custom) return custom;
 
-    const isMobileApp = Boolean(
-      window.Capacitor || 
-      window.location.protocol === 'capacitor:' || 
-      window.location.protocol === 'file:' || 
-      (window.location.hostname === 'localhost' && (!window.location.port || window.location.port === '80' || window.location.port === '443')) ||
-      (window.location.hostname === 'localhost' && window.location.port !== '3000' && window.location.port !== '5173')
+    const envApiUrl = import.meta.env?.VITE_API_URL;
+    if (envApiUrl) return String(envApiUrl).replace(/\/+$/, '');
+
+    const isNative = Boolean(
+      (typeof Capacitor?.isNativePlatform === 'function' && Capacitor.isNativePlatform()) ||
+      window.location.protocol === 'capacitor:' ||
+      window.location.protocol === 'file:'
     );
 
-    if (isMobileApp) {
+    if (isNative) {
       return 'https://sg4dmm.onrender.com/api';
     }
+  } else if (import.meta.env?.VITE_API_URL) {
+    return String(import.meta.env.VITE_API_URL).replace(/\/+$/, '');
   }
   return '/api';
 };
@@ -52,6 +57,13 @@ export const apiClient = {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      const isAuthAttempt = endpoint.startsWith('/auth/login') || endpoint.startsWith('/auth/register');
+      if (res.status === 401 && !isAuthAttempt) {
+        this.setToken(null);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('sg4d:auth-expired'));
+        }
+      }
       let errorMsg = 'Request failed';
       if (typeof data.detail === 'string') {
         errorMsg = data.detail;

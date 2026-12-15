@@ -132,6 +132,7 @@ export default function CashReconciliationView({ onNotify }) {
   const [mvAmount, setMvAmount] = useState('');
   const [mvNotes, setMvNotes] = useState('');
   const [addingMv, setAddingMv] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
 
   // Audit detail toggles & proof modal
   const [showAdjustList, setShowAdjustList] = useState(false);
@@ -346,12 +347,19 @@ export default function CashReconciliationView({ onNotify }) {
   };
 
   const handleDeleteMovement = async (id) => {
+    if (deletingId === id) return;
+    if (!window.confirm('ဤ Cash Movement မှတ်တမ်းကို ဖျက်ရန် သေချာပါသလား?')) {
+      return;
+    }
     try {
+      setDeletingId(id);
       await apiClient.deleteAdminOwnerCashMovement(id);
       onNotify?.('Movement deleted', 'success');
       await loadLive();
     } catch (err) {
       onNotify?.(err.message || 'Cannot delete movement', 'error');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -1207,7 +1215,8 @@ export default function CashReconciliationView({ onNotify }) {
                             <button
                               type="button"
                               onClick={() => handleDeleteMovement(mv.id)}
-                              className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-400 border border-rose-500/30 cursor-pointer"
+                              disabled={deletingId === mv.id}
+                              className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 disabled:opacity-40 text-rose-400 border border-rose-500/30 cursor-pointer disabled:cursor-not-allowed"
                               title="Delete Open-Period Movement"
                             >
                               <Trash2 className="w-3.5 h-3.5" />

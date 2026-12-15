@@ -30,13 +30,56 @@ SHWELUCKY_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 
-def fetch_live_twod_from_set_official() -> Optional[Dict[str, str]]:
+def _parse_set_official_market_date(page_text: str):
+    """Extracts the trading/market date displayed on set.or.th/en/home if present."""
+    if not page_text:
+        return None
+    # Prioritize text near "As of" / "Last Update" / "Data as of"
+    ctx_match = re.search(r'(?:As\s+of|Last\s+Update|Updated)\s*[:\-]?\s*([^\n|]{4,40})', page_text, re.IGNORECASE)
+    search_targets = [ctx_match.group(1), page_text] if ctx_match else [page_text]
+    for txt in search_targets:
+        # e.g. 14 Oct 2026 or 14 October 2026
+        m1 = re.search(r'\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(20\d{2})\b', txt)
+        if m1:
+            for fmt in ("%d %b %Y", "%d %B %Y"):
+                try:
+                    return datetime.strptime(f"{m1.group(1)} {m1.group(2)} {m1.group(3)}", fmt).date()
+                except ValueError:
+                    pass
+        # e.g. Oct 14, 2026
+        m2 = re.search(r'\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(20\d{2})\b', txt)
+        if m2:
+            for fmt in ("%b %d %Y", "%B %d %Y"):
+                try:
+                    return datetime.strptime(f"{m2.group(1)} {m2.group(2)} {m2.group(3)}", fmt).date()
+                except ValueError:
+                    pass
+        # e.g. 2026-10-14
+        m3 = re.search(r'\b(20\d{2})-(\d{2})-(\d{2})\b', txt)
+        if m3:
+            try:
+                return datetime(int(m3.group(1)), int(m3.group(2)), int(m3.group(3))).date()
+            except ValueError:
+                pass
+        # e.g. 14/10/2026
+        m4 = re.search(r'\b(\d{1,2})/(\d{1,2})/(20\d{2})\b', txt)
+        if m4:
+            try:
+                return datetime(int(m4.group(3)), int(m4.group(2)), int(m4.group(1))).date()
+            except ValueError:
+                pass
+    return None
+
+
+def fetch_live_twod_from_set_official(require_today: bool = False) -> Optional[Dict[str, str]]:
     """
     Scrapes official Thai Stock Exchange directly from https://set.or.th/en/home.
     Extracts the SET Index and Market Value, then calculates the Myanmar 2D winning number:
       - 1st digit (Tens): Last digit of SET Index decimal (e.g. 1,553.99 -> 9)
       - 2nd digit (Units): Last digit of Market Value integer part (e.g. 41,021.10 -> 1)
       - Result: "91"
+    When require_today=True, verifies that the market date on set.or.th matches today (prevents
+    settling a Thai market holiday using the previous trading day's closing index).
     """
     try:
         from bs4 import BeautifulSoup
@@ -48,6 +91,14 @@ def fetch_live_twod_from_set_official() -> Optional[Dict[str, str]]:
         resp = requests.get(SET_OFFICIAL_URL, headers=headers, timeout=8)
         if resp.status_code == 200:
             soup = BeautifulSoup(resp.text, "html.parser")
+            if require_today:
+                market_date = _parse_set_official_market_date(soup.get_text(" ", strip=True))
+                today_mmt = now_mmt().date()
+                if market_date is None or market_date != today_mmt:
+                    logger.warning(
+                        f"set.or.th market date ({market_date}) does not match today ({today_mmt}); skipping settlement fallback."
+                    )
+                    return None
             for row in soup.find_all("tr"):
                 parts = row.get_text(" ", strip=True).split()
                 if len(parts) >= 5 and parts[0] == "SET":
@@ -387,7 +438,7 @@ def get_live_twod_result(session_type: str = "morning", is_settlement: bool = Fa
         if session_type == "evening" and not (curr.hour > 16 or (curr.hour == 16 and curr.minute >= 35)):
             return None
 
-    set_res = fetch_live_twod_from_set_official()
+    set_res = fetch_live_twod_from_set_official(require_today=is_settlement)
     if set_res and set_res.get("twod") and len(set_res["twod"]) == 2:
         return set_res
 

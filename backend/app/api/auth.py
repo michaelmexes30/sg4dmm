@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User, UserRole, Notification
@@ -36,12 +36,73 @@ OTP_REQ_COOLDOWN_SECONDS = 30
 OTP_REQ_MAX_PER_15M = 5
 OTP_MAX_FAILED_ATTEMPTS_15M = 5
 OTP_WINDOW_SECONDS = 15 * 60
+MAX_RATE_LIMIT_BUCKETS = 2000
+
+_login_guard_lock = threading.Lock()
+_login_failed_attempts = defaultdict(list)  # key ("ip:<ip>" or "id:<ident>") -> [epoch_ts, ...]
+LOGIN_WINDOW_SECONDS = 300
+LOGIN_MAX_FAILED_ATTEMPTS = 10
+
+
+def _prune_rate_map(rate_map: dict, cutoff: float):
+    """Removes expired timestamps and empty keys to keep in-memory guard dicts bounded."""
+    if len(rate_map) <= 256:
+        return
+    stale_keys = []
+    for k, ts_list in rate_map.items():
+        fresh = [t for t in ts_list if t > cutoff]
+        if fresh:
+            rate_map[k] = fresh
+        else:
+            stale_keys.append(k)
+    for k in stale_keys:
+        rate_map.pop(k, None)
+    while len(rate_map) > MAX_RATE_LIMIT_BUCKETS:
+        rate_map.pop(next(iter(rate_map)), None)
+
+
+def _check_login_rate_limit(client_ip: str, identifier: str):
+    now_ts = time.time()
+    cutoff = now_ts - LOGIN_WINDOW_SECONDS
+    ip_key = f"ip:{client_ip}"
+    id_key = f"id:{identifier.lower()}"
+    with _login_guard_lock:
+        _prune_rate_map(_login_failed_attempts, cutoff)
+        for key in (ip_key, id_key):
+            recent = [t for t in _login_failed_attempts.get(key, []) if t > cutoff]
+            if recent:
+                _login_failed_attempts[key] = recent
+            else:
+                _login_failed_attempts.pop(key, None)
+            if len(recent) >= LOGIN_MAX_FAILED_ATTEMPTS:
+                raise HTTPException(
+                    status_code=429,
+                    detail="ဝင်ရောက်ရန် ကြိုးစားမှု များပြားနေပါသည်။ ၅ မိနစ်ခန့်ကြာမှ ထပ်မံကြိုးစားပါ (Too many failed login attempts. Please wait 5 minutes)."
+                )
+
+
+def _record_login_failure(client_ip: str, identifier: str):
+    now_ts = time.time()
+    cutoff = now_ts - LOGIN_WINDOW_SECONDS
+    with _login_guard_lock:
+        _prune_rate_map(_login_failed_attempts, cutoff)
+        for key in (f"ip:{client_ip}", f"id:{identifier.lower()}"):
+            recent = [t for t in _login_failed_attempts[key] if t > cutoff]
+            recent.append(now_ts)
+            _login_failed_attempts[key] = recent
+
+
+def _clear_login_failures(client_ip: str, identifier: str):
+    with _login_guard_lock:
+        _login_failed_attempts.pop(f"ip:{client_ip}", None)
+        _login_failed_attempts.pop(f"id:{identifier.lower()}", None)
 
 
 def _check_otp_request_rate_limit(phone: str):
     now_ts = time.time()
     cutoff = now_ts - OTP_WINDOW_SECONDS
     with _otp_guard_lock:
+        _prune_rate_map(_otp_request_timestamps, cutoff)
         recent = [t for t in _otp_request_timestamps[phone] if t > cutoff]
         if recent and (now_ts - recent[-1]) < OTP_REQ_COOLDOWN_SECONDS:
             wait_sec = int(OTP_REQ_COOLDOWN_SECONDS - (now_ts - recent[-1])) + 1
@@ -62,8 +123,12 @@ def _check_otp_not_locked(phone: str):
     now_ts = time.time()
     cutoff = now_ts - OTP_WINDOW_SECONDS
     with _otp_guard_lock:
-        recent_fails = [t for t in _otp_failed_attempts[phone] if t > cutoff]
-        _otp_failed_attempts[phone] = recent_fails
+        _prune_rate_map(_otp_failed_attempts, cutoff)
+        recent_fails = [t for t in _otp_failed_attempts.get(phone, []) if t > cutoff]
+        if recent_fails:
+            _otp_failed_attempts[phone] = recent_fails
+        else:
+            _otp_failed_attempts.pop(phone, None)
         if len(recent_fails) >= OTP_MAX_FAILED_ATTEMPTS_15M:
             raise HTTPException(
                 status_code=429,
@@ -76,6 +141,7 @@ def _record_otp_failure(phone: str, db: Session):
     cutoff = now_ts - OTP_WINDOW_SECONDS
     invalidate = False
     with _otp_guard_lock:
+        _prune_rate_map(_otp_failed_attempts, cutoff)
         recent_fails = [t for t in _otp_failed_attempts[phone] if t > cutoff]
         recent_fails.append(now_ts)
         _otp_failed_attempts[phone] = recent_fails
@@ -121,10 +187,10 @@ def request_telegram_otp(req: TelegramOtpRequest, db: Session = Depends(get_db))
                 status_code=404,
                 detail="အကောင့်ရှာမတွေ့ပါ (User ID / ဖုန်းနံပါတ် မှားယွင်းနေပါသည်)။ အကောင့်မရှိသေးပါက ကျေးဇူးပြု၍ စာရင်းသွင်းရန် (Sign Up) တွင် အကောင့်အသစ်ဖွင့်ပေးပါ ခင်ဗျာ။"
             )
-        if existing_user.role == UserRole.ADMIN:
+        if existing_user.role != UserRole.USER:
             raise HTTPException(
                 status_code=403,
-                detail="Admin အကောင့်များ၏ စကားဝှက်ကို Telegram OTP ဖြင့် ပြန်လည်သတ်မှတ်ခွင့် မပြုပါ (Admin password reset via Telegram OTP is disabled for security)."
+                detail="Staff/Admin/Agent အကောင့်များ၏ စကားဝှက်ကို Telegram OTP ဖြင့် ပြန်လည်သတ်မှတ်ခွင့် မပြုပါ (Public OTP password reset is restricted to player accounts)."
             )
         clean_phone = normalize_phone(existing_user.phone)
     else:
@@ -213,10 +279,10 @@ def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
             status_code=404, 
             detail="အကောင့်ရှာမတွေ့ပါ (User ID / ဖုန်းနံပါတ် မှားယွင်းနေပါသည်)။ ကျေးဇူးပြု၍ စာရင်းသွင်းရန် (Sign Up) တွင် အကောင့်အသစ်ဖွင့်ပေးပါ ခင်ဗျာ။"
         )
-    if user.role == UserRole.ADMIN:
+    if user.role != UserRole.USER:
         raise HTTPException(
             status_code=403,
-            detail="Admin အကောင့်များ၏ စကားဝှက်ကို Telegram OTP ဖြင့် ပြန်လည်သတ်မှတ်ခွင့် မပြုပါ (Admin password reset via Telegram OTP is disabled for security)."
+            detail="Staff/Admin/Agent အကောင့်များ၏ စကားဝှက်ကို Telegram OTP ဖြင့် ပြန်လည်သတ်မှတ်ခွင့် မပြုပါ (Public OTP password reset is restricted to player accounts)."
         )
 
     clean_phone = normalize_phone(user.phone)
@@ -245,6 +311,7 @@ def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
     record.is_used = True
     record.purpose = "reset_password_used"
     user.hashed_password = hash_password(req.new_password)
+    user.token_version = int(getattr(user, "token_version", 0) or 0) + 1
     db.commit()
 
     return {
@@ -346,7 +413,7 @@ def register(req: UserRegister, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
 
-    token = create_access_token(user.id)
+    token = create_access_token(user.id, token_version=getattr(user, "token_version", 0) or 0)
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -354,7 +421,7 @@ def register(req: UserRegister, db: Session = Depends(get_db)):
     }
 
 @router.post("/login", response_model=TokenResponse)
-def login(req: UserLogin, db: Session = Depends(get_db)):
+def login(req: UserLogin, request: Request, db: Session = Depends(get_db)):
     # Support login with either username or phone number (or identifier)
     login_id = (req.identifier or req.username or req.phone or "").strip()
     if not login_id:
@@ -362,6 +429,10 @@ def login(req: UserLogin, db: Session = Depends(get_db)):
             status_code=400, 
             detail="Username or Phone number is required for login."
         )
+
+    forwarded_for = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    client_ip = forwarded_for or (request.client.host if request.client else "unknown")
+    _check_login_rate_limit(client_ip, login_id)
 
     # Lookup user by either username or phone number (also alias michael/admin for ADMIN)
     clean_id = login_id.lower()
@@ -381,6 +452,7 @@ def login(req: UserLogin, db: Session = Depends(get_db)):
         is_valid_pw = verify_password(req.password, user.hashed_password)
 
     if not user or not is_valid_pw:
+        _record_login_failure(client_ip, login_id)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username/phone number or password."
@@ -393,8 +465,9 @@ def login(req: UserLogin, db: Session = Depends(get_db)):
             detail="သင့်အကောင့်အား ယာယီဆိုင်းငံ့ထားပါသည် (Account is suspended). ကျေးဇူးပြု၍ Customer Service သို့ ဆက်သွယ်ပါ။"
         )
 
+    _clear_login_failures(client_ip, login_id)
     # Login requires only valid credentials (User is already bound to Agent from registration)
-    token = create_access_token(user.id)
+    token = create_access_token(user.id, token_version=getattr(user, "token_version", 0) or 0)
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -449,6 +522,7 @@ def change_password(
         )
 
     current_user.hashed_password = hash_password(req.new_password)
+    current_user.token_version = int(getattr(current_user, "token_version", 0) or 0) + 1
     db.commit()
     return {
         "success": True, 

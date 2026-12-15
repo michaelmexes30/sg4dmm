@@ -51,6 +51,7 @@ export default function BetHistory3DView({ onNotify }) {
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
   const [editError, setEditError] = useState('');
   const [viewingAuditLogs, setViewingAuditLogs] = useState(null);
+  const [voidingId, setVoidingId] = useState(null);
 
   useEffect(() => {
     loadBets();
@@ -104,19 +105,22 @@ export default function BetHistory3DView({ onNotify }) {
   };
 
   const handleVoidAndRefund = async (bet) => {
-    if (!bet?.slip_id) return;
+    if (!bet?.slip_id || voidingId === bet.slip_id) return;
     const confirmMsg = `ဘောင်ချာ [${bet.voucher}] (ထိုးကြေး Ks ${(bet.amount || 0).toLocaleString()}) အား ပယ်ဖျက်ပြီး ကစားသူ [${bet.nickname || bet.phone}] ထံ ငွေအပြည့် ပြန်အမ်းပေးရန် သေချာပါသလား?`;
     if (!window.confirm(confirmMsg)) {
       return;
     }
 
     try {
+      setVoidingId(bet.slip_id);
       const res = await apiClient.voidAndRefund3DBet(bet.slip_id);
       if (onNotify) onNotify(res.message || 'ဘောင်ချာအား ပယ်ဖျက်ပြီး ငွေပြန်အမ်းပေးပြီးပါပြီ', 'success');
       loadBets();
     } catch (err) {
       console.error('Failed to void and refund 3D bet:', err);
       if (onNotify) onNotify(err.message || 'ငွေပြန်အမ်းရာတွင် အမှားဖြစ်ပေါ်ပါသည်', 'error');
+    } finally {
+      setVoidingId(null);
     }
   };
 
@@ -436,11 +440,12 @@ export default function BetHistory3DView({ onNotify }) {
                         {(b.status === 'Pending' || b.status === 'PENDING') && (
                           <button
                             onClick={() => handleVoidAndRefund(b)}
-                            className="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-600 hover:text-white transition-all cursor-pointer flex items-center gap-1"
+                            disabled={voidingId === b.slip_id}
+                            className="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-600 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer flex items-center gap-1"
                             title="ဘောင်ချာပယ်ဖျက်ပြီး ကစားသူထံ ထိုးကြေးငွေ ပြန်အမ်းမည် (Void & Refund)"
                           >
                             <XCircle className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Void</span>
+                            <span className="hidden sm:inline">{voidingId === b.slip_id ? 'Voiding...' : 'Void'}</span>
                           </button>
                         )}
 

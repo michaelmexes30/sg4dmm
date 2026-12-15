@@ -185,21 +185,18 @@ export default function AuthModal({ isOpen, onClose, allowClose = true }) {
           return;
         }
         const regPhone = phone.trim();
-        await apiClient.register(
-          regPhone, 
-          fullName.trim() || username.trim(), 
-          password, 
-          countryCode, 
-          referralCode.trim(), 
+        await register(
+          regPhone,
+          fullName.trim() || username.trim(),
+          password,
+          countryCode,
+          referralCode.trim(),
           username.trim()
         );
-        // Switch to login page as requested
-        setSuccessMsg(lang === 'mm' ? 'အကောင့်ဖွင့်ခြင်း အောင်မြင်ပါသည်! စကားဝှက်ဖြင့် စတင် Login ဝင်ရောက်ပါ ခင်ဗျာ။' : 'Registration successful! Please login with your credentials.');
-        setAuthMode('login');
-        setIdentifier(regPhone);
         setPassword('');
         setOtpCode('');
         setIsTelegramVerified(false);
+        onClose();
       } else if (authMode === 'forgot_password') {
         // FORGOT PASSWORD: Reset via Telegram OTP
         if (!phone.trim()) {

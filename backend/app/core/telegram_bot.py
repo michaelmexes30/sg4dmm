@@ -769,6 +769,9 @@ def handle_telegram_update(update: dict, db: Session):
 
 def run_telegram_bot_poller():
     """Continuous polling loop for Telegram Bot updates"""
+    if not (settings.TELEGRAM_BOT_TOKEN or "").strip():
+        logger.info("Telegram Bot token not configured; skipping bot poller loop.")
+        return
     logger.info(f"Starting Telegram Bot Poller for @{settings.TELEGRAM_BOT_USERNAME}...")
     offset = 0
 
@@ -803,6 +806,9 @@ def run_telegram_bot_poller():
 
 def start_telegram_bot_background():
     """Starts the Telegram bot polling listener in a daemon background thread"""
+    if not (settings.TELEGRAM_BOT_TOKEN or "").strip():
+        logger.info("Telegram Bot token not configured; background poller not started.")
+        return None
     thread = threading.Thread(target=run_telegram_bot_poller, daemon=True, name="TelegramBotPoller")
     thread.start()
     logger.info("Telegram Bot background poller thread started.")

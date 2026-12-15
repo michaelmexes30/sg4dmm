@@ -15,6 +15,14 @@ export function AuthProvider({ children }) {
     } else {
       setLoading(false);
     }
+
+    const handleAuthExpired = () => {
+      apiClient.setToken(null);
+      setUser(null);
+      setLoading(false);
+    };
+    window.addEventListener('sg4d:auth-expired', handleAuthExpired);
+    return () => window.removeEventListener('sg4d:auth-expired', handleAuthExpired);
   }, []);
 
   const refreshProfile = async () => {

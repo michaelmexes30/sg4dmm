@@ -6,6 +6,7 @@ import logging
 from datetime import datetime
 from typing import Dict, Any, Tuple, Optional
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
 from app.models.transaction import Transaction, TransactionStatus, TransactionType
@@ -343,7 +344,15 @@ def verify_and_process_deposit(
             )
             db.add(notif)
 
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return {
+                "success": False,
+                "status": TransactionStatus.REJECTED,
+                "message": f"Duplicate Transaction ID or Slip Image detected for '{clean_tx}'. ထပ်မံဖြည့်သွင်း၍ မရနိုင်ပါ ခင်ဗျာ။"
+            }
         db.refresh(tx_record)
         db.refresh(user)
 

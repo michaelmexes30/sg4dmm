@@ -46,6 +46,7 @@ export default function SystemUsersView({ onNotify }) {
   const [role, setRole] = useState('CUSTOMER_SERVICE');
   const [isSuspended, setIsSuspended] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [togglingId, setTogglingId] = useState(null);
 
   // Manual Agent Level Up Modal State
   const [isLevelModalOpen, setIsLevelModalOpen] = useState(false);
@@ -147,7 +148,13 @@ export default function SystemUsersView({ onNotify }) {
   };
 
   const handleToggleSuspend = async (user) => {
+    if (!user || togglingId === user.id) return;
+    const actionLabel = user.is_suspended ? 'Activate (Unblock)' : 'Suspend (Block)';
+    if (!window.confirm(`Are you sure you want to ${actionLabel} system user "${user.username}"?`)) {
+      return;
+    }
     try {
+      setTogglingId(user.id);
       const updatedStatus = !user.is_suspended;
       await apiClient.updateAdminSystemUser(user.id, {
         is_suspended: updatedStatus
@@ -156,6 +163,8 @@ export default function SystemUsersView({ onNotify }) {
       loadUsers();
     } catch (err) {
       if (onNotify) onNotify(err.message || 'Failed to toggle status', 'error');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -367,8 +376,9 @@ export default function SystemUsersView({ onNotify }) {
                     <td className="py-3 px-4 text-center">
                       <button
                         onClick={() => handleToggleSuspend(u)}
+                        disabled={togglingId === u.id}
                         title="Click to toggle suspension"
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                           u.is_suspended
                             ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40 hover:bg-rose-500/30'
                             : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/30'
@@ -448,10 +458,18 @@ export default function SystemUsersView({ onNotify }) {
 
             <form onSubmit={handleLevelUpSubmit} className="space-y-4">
               {/* Credit Status Notice */}
-              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2">
-                <Shield className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className={`p-2.5 rounded-xl border text-xs flex items-start gap-2 ${
+                selectedAgent.is_agent_credit_enabled
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+              }`}>
+                <Shield className={`w-4 h-4 shrink-0 mt-0.5 ${selectedAgent.is_agent_credit_enabled ? 'text-emerald-400' : 'text-amber-400'}`} />
                 <div>
-                  <span className="font-bold block">Agent Credit စနစ်အား လောလောဆယ် ခေတ္တဆိုင်းငံ့ထားပါသည် (Suspended)</span>
+                  <span className="font-bold block">
+                    {selectedAgent.is_agent_credit_enabled
+                      ? 'Agent Credit စနစ် ဖွင့်ထားပါသည် (Active)'
+                      : 'Agent Credit စနစ်အား လောလောဆယ် ခေတ္တဆိုင်းငံ့ထားပါသည် (Suspended)'}
+                  </span>
                   <span className="text-[11px] text-slate-400">
                     ပြန်ဖွင့်ပါက Agent စပေါ်ငွေ (Deposit) ၏ <strong>၁.၆ ဆ (1.6x)</strong> ဖြင့် ၁၀၀,၀၀၀ ကျပ် လျှင် ၁၆၀,၀၀၀ ကျပ် Credit အဖြစ် အလိုအလျောက် သတ်မှတ်ပေးမည်ဖြစ်ပါသည်။
                   </span>

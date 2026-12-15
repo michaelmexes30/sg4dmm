@@ -41,7 +41,18 @@ scheduler = BackgroundScheduler(timezone=pytz.timezone(settings.TIMEZONE_MMT))
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import logging
     from sqlalchemy import text
+    startup_logger = logging.getLogger("startup")
+
+    default_secret = "sg4d-myanmar-electric-purple-super-secret-key-2026"
+    if settings.SECRET_KEY == default_secret:
+        startup_logger.critical(
+            "SECURITY WARNING: SECRET_KEY is using the hardcoded default fallback! "
+            "Set a strong SECRET_KEY environment variable in production."
+        )
+        if os.getenv("REQUIRE_STRONG_SECRET") == "1":
+            raise RuntimeError("SECRET_KEY must be overridden when REQUIRE_STRONG_SECRET=1")
     # Startup: 1. Ensure all tables are created cleanly with SQLAlchemy ORM (works across SQLite and PostgreSQL)
     try:
         Base.metadata.create_all(bind=engine)
@@ -107,6 +118,11 @@ async def lifespan(app: FastAPI):
                     "CREATE INDEX IF NOT EXISTS ix_mini_game_daily_date ON mini_game_daily_statements (date_str)",
                     "CREATE INDEX IF NOT EXISTS ix_mini_game_daily_game ON mini_game_daily_statements (game_type)",
                     "ALTER TYPE transactiontype ADD VALUE IF NOT EXISTS 'WIN_PAYOUT'",
+                    "ALTER TYPE transactiontype ADD VALUE IF NOT EXISTS 'REFUND'",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_weekly_bonus_user_week ON weekly_bonuses (user_id, week_start_date, week_end_date)",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_active_deposit_txid ON transactions (transaction_id) WHERE tx_type = 'DEPOSIT' AND status IN ('AUTO_APPROVED', 'COMPLETED', 'MANUAL_REVIEW')",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_active_deposit_slip_hash ON transactions (slip_hash) WHERE tx_type = 'DEPOSIT' AND slip_hash IS NOT NULL AND status IN ('AUTO_APPROVED', 'COMPLETED', 'MANUAL_REVIEW')",
                     "ALTER TABLE transactions ALTER COLUMN gateway TYPE VARCHAR(50)",
                     "ALTER TABLE transactions ALTER COLUMN receiver_id TYPE VARCHAR(150)",
                     "ALTER TABLE transaction_archives ALTER COLUMN gateway TYPE VARCHAR(50)",
@@ -335,6 +351,10 @@ async def lifespan(app: FastAPI):
                     "ALTER TABLE cash_reconciliation_snapshots ADD COLUMN bank_screenshot_b64 TEXT",
                     "ALTER TABLE twod_draws ADD COLUMN winners_json TEXT DEFAULT '[]'",
                     "ALTER TABLE threed_draws ADD COLUMN winners_json TEXT DEFAULT '[]'",
+                    "ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_weekly_bonus_user_week ON weekly_bonuses (user_id, week_start_date, week_end_date)",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_active_deposit_txid ON transactions (transaction_id) WHERE tx_type = 'DEPOSIT' AND status IN ('AUTO_APPROVED', 'COMPLETED', 'MANUAL_REVIEW')",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_active_deposit_slip_hash ON transactions (slip_hash) WHERE tx_type = 'DEPOSIT' AND slip_hash IS NOT NULL AND status IN ('AUTO_APPROVED', 'COMPLETED', 'MANUAL_REVIEW')",
                 ]
                 for ddl in sqlite_ddls:
                     try:
@@ -344,11 +364,9 @@ async def lifespan(app: FastAPI):
     except Exception as ddl_ex:
         print(f"Lifespan schema update notice: {ddl_ex}")
 
-    try:
-        from app.core.db_migrator import auto_migrate_sqlite_to_active_db
-        auto_migrate_sqlite_to_active_db(engine)
-    except Exception as mig_ex:
-        print(f"auto_migrate_sqlite_to_active_db notice: {mig_ex}")
+    # Auto-migration from SQLite is disabled on normal startup to prevent overwriting production DB.
+    # Run manually via CLI or /admin/system/sync-sqlite-to-postgres with force=True when needed.
+    # (P0-1 guard)
 
     try:
         seed_database()
@@ -360,235 +378,289 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"seed_admin_and_system_data warning: {e}")
     
-    # 1. Schedule automated archiving job every night at 02:00 AM MMT
-    scheduler.add_job(
-        archive_old_records,
-        "cron",
-        hour=2,
-        minute=0,
-        id="nightly_archiving_job",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-
-    # 1b. Schedule Mini-Games Weekly Archiving (older than 7 days) and 6-Month Purge
-    scheduler.add_job(
-        archive_and_prune_minigames,
-        "cron",
-        day_of_week="sun",
-        hour=3,
-        minute=0,
-        id="weekly_minigames_archiving_job",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-
-    # 2. Unified Tuesday 11:00 AM MMT Weekly Settlement (10% Player Bonus + Weekly Agent Commissions)
-    scheduler.add_job(
-        run_tuesday_weekly_settlement,
-        "cron",
-        day_of_week="tue",
-        hour=11,
-        minute=0,
-        id="tuesday_weekly_settlement_pipeline",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-
-    # 3. Schedule Draw Cutoff Reminder at 03:30 PM MMT on Draw Days (Wed, Sat, Sun)
-    scheduler.add_job(
-        send_cutoff_reminder_job,
-        "cron",
-        day_of_week="wed,sat,sun",
-        hour=15,
-        minute=30,
-        id="draw_cutoff_reminder_job",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-
-    # 4. Schedule Singapore Pools Official Results Polling:
-    # Runs every 60 seconds on Wed, Sat, Sun between 5:55 PM MMT and 8:30 PM MMT
-    scheduler.add_job(
-        poll_singapore_pools_job,
-        "cron",
-        day_of_week="wed,sat,sun",
-        hour="17,18,19,20",
-        minute="*",
-        id="singapore_pools_draw_polling_job",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-
-    # 5. Heartbeat check every 10 minutes for any delayed or unclosed draws
-    scheduler.add_job(
-        poll_singapore_pools_job,
-        "interval",
-        minutes=10,
-        id="singapore_pools_background_heartbeat",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-
-    # 6. Check and notify pending withdrawal reviews immediately on startup, then every 3 minutes
-    scheduler.add_job(
-        check_and_notify_pending_withdrawals_job,
-        "interval",
-        minutes=3,
-        next_run_time=datetime.now(pytz.timezone(settings.TIMEZONE_MMT)),
-        id="pending_withdrawals_telegram_reminder_job",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-
-    # 7. Thai 2D Live Results Polling & Settlement (Weekdays only, non-overlapping)
-    from app.core.twod_service import poll_and_settle_2d_job
+    # Singleton advisory lock for background scheduler + Telegram poller (prevents multi-worker duplication)
+    advisory_conn = None
+    has_bg_lock = True
     try:
-        poll_and_settle_2d_job()
-    except Exception as e:
-        print(f"Startup 2D settlement notice: {e}")
+        if engine.dialect.name == "postgresql":
+            advisory_conn = engine.connect().execution_options(isolation_level="AUTOCOMMIT")
+            has_bg_lock = bool(advisory_conn.execute(text("SELECT pg_try_advisory_lock(84729001)")).scalar())
+            if not has_bg_lock:
+                advisory_conn.close()
+                advisory_conn = None
+                startup_logger.info("Another worker holds background scheduler lock; running in API-only mode.")
+    except Exception as lock_ex:
+        startup_logger.warning(f"Advisory lock check notice: {lock_ex}")
+        has_bg_lock = True
 
-    scheduler.add_job(
-        poll_and_settle_2d_job,
-        "cron",
-        day_of_week="mon-fri",
-        hour="12",
-        minute="1,2,3,4,5,6,7,8,9,10",
-        id="thai_2d_morning_settlement_cron",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
+    scheduler_started = False
+    if has_bg_lock:
+        # 1. Schedule automated archiving job every night at 02:00 AM MMT
+        scheduler.add_job(
+            archive_old_records,
+            "cron",
+            hour=2,
+            minute=0,
+            id="nightly_archiving_job",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
+        )
 
-    scheduler.add_job(
-        poll_and_settle_2d_job,
-        "cron",
-        day_of_week="mon-fri",
-        hour="16",
-        minute="30,31,32,33,34,35,36,37,38,39,40,45",
-        id="thai_2d_evening_settlement_cron",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
+        # 1b. Schedule Mini-Games Weekly Archiving (older than 7 days) and 6-Month Purge
+        scheduler.add_job(
+            archive_and_prune_minigames,
+            "cron",
+            day_of_week="sun",
+            hour=3,
+            minute=0,
+            id="weekly_minigames_archiving_job",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
+        )
 
-    scheduler.add_job(
-        poll_and_settle_2d_job,
-        "interval",
-        minutes=5,
-        id="thai_2d_background_heartbeat",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
+        # 2. Unified Tuesday 11:00 AM MMT Weekly Settlement (10% Player Bonus + Weekly Agent Commissions)
+        scheduler.add_job(
+            run_tuesday_weekly_settlement,
+            "cron",
+            day_of_week="tue",
+            hour=11,
+            minute=0,
+            id="tuesday_weekly_settlement_pipeline",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
+        )
 
-    # 8. Thai 3D Live Results Polling & Settlement (1st & 16th of each month, non-overlapping windows)
-    from app.core.threed_service import poll_and_settle_3d_job
-    try:
-        poll_and_settle_3d_job()
-    except Exception as e:
-        print(f"Startup 3D settlement notice: {e}")
+        # 3. Schedule Draw Cutoff Reminder at 03:30 PM MMT on Draw Days (Wed, Sat, Sun)
+        scheduler.add_job(
+            send_cutoff_reminder_job,
+            "cron",
+            day_of_week="wed,sat,sun",
+            hour=15,
+            minute=30,
+            id="draw_cutoff_reminder_job",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
 
-    # Fast-polling every minute during rush window 15:28 - 15:40 MMT on 1st & 16th
-    scheduler.add_job(
-        poll_and_settle_3d_job,
-        "cron",
-        day="1,16",
-        hour=15,
-        minute="28-40",
-        id="thai_3d_fast_settlement_cron",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
+        # 4. Schedule Singapore Pools Official Results Polling:
+        # Runs every 60 seconds on Wed, Sat, Sun between 5:55 PM MMT and 8:30 PM MMT
+        scheduler.add_job(
+            poll_singapore_pools_job,
+            "cron",
+            day_of_week="wed,sat,sun",
+            hour="17,18,19,20",
+            minute="*",
+            id="singapore_pools_draw_polling_job",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
 
-    # Secondary polling every 2 minutes AFTER rush window (15:42-15:58 & 16:00-17:30 MMT)
-    scheduler.add_job(
-        poll_and_settle_3d_job,
-        "cron",
-        day="1,16",
-        hour=15,
-        minute="42-58/2",
-        id="thai_3d_post_rush_cron",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
+        # 5. Heartbeat check every 10 minutes for any delayed or unclosed draws
+        scheduler.add_job(
+            poll_singapore_pools_job,
+            "interval",
+            minutes=10,
+            id="singapore_pools_background_heartbeat",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
 
-    scheduler.add_job(
-        poll_and_settle_3d_job,
-        "cron",
-        day="1,16",
-        hour="16,17",
-        minute="*/2",
-        id="thai_3d_settlement_cron",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
+        # 6. Check and notify pending withdrawal reviews immediately on startup, then every 3 minutes
+        scheduler.add_job(
+            check_and_notify_pending_withdrawals_job,
+            "interval",
+            minutes=3,
+            next_run_time=datetime.now(pytz.timezone(settings.TIMEZONE_MMT)),
+            id="pending_withdrawals_telegram_reminder_job",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
 
-    # General heartbeat every 15 minutes to catch any delayed or rescheduled GLO draws
-    scheduler.add_job(
-        poll_and_settle_3d_job,
-        "interval",
-        minutes=15,
-        id="thai_3d_background_heartbeat",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-
-    # 9. Auto-Close Expired 3D & 2D Draws and Advance Next Upcoming Draws
-    def auto_close_and_advance_draws_job():
-        db = SessionLocal()
+        # 7. Thai 2D Live Results Polling & Settlement (Weekdays only, non-overlapping)
+        from app.core.twod_service import poll_and_settle_2d_job
         try:
-            from app.api.admin import ensure_threed_draws_exist, ensure_twod_draws_exist
-            ensure_threed_draws_exist(db)
-            ensure_twod_draws_exist(db)
+            poll_and_settle_2d_job()
         except Exception as e:
-            print(f"auto_close_and_advance_draws_job notice: {e}")
-        finally:
-            db.close()
+            print(f"Startup 2D settlement notice: {e}")
 
-    try:
-        auto_close_and_advance_draws_job()
-    except Exception as e:
-        print(f"Startup draw cutoff notice: {e}")
+        scheduler.add_job(
+            poll_and_settle_2d_job,
+            "cron",
+            day_of_week="mon-fri",
+            hour="12",
+            minute="1,2,3,4,5,6,7,8,9,10",
+            id="thai_2d_morning_settlement_cron",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
 
-    scheduler.add_job(
-        auto_close_and_advance_draws_job,
-        "interval",
-        minutes=5,
-        id="auto_close_and_advance_draws_interval",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
+        scheduler.add_job(
+            poll_and_settle_2d_job,
+            "cron",
+            day_of_week="mon-fri",
+            hour="16",
+            minute="30,31,32,33,34,35,36,37,38,39,40,45",
+            id="thai_2d_evening_settlement_cron",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
 
-    scheduler.start()
-    print("APScheduler started: Active schedules:")
-    print("  - Nightly 02:00 AM MMT 3-month Data Archiving")
-    print("  - Every Tuesday 11:00 AM MMT Weekly Bonus & Agent Commission Settlement")
-    print("  - Wed/Sat/Sun 03:30 PM MMT 4:30 PM Cutoff Reminders")
-    print("  - Wed/Sat/Sun 06:00 PM MMT Singapore Pools Results Polling")
-    print("  - Recurring 3-min Telegram Pending Withdrawal Reminders")
-    
-    # 7. Start Telegram Bot Background Listener for Sign Up / Forgot Password OTP
-    start_telegram_bot_background()
-    print(f"Telegram Bot poller initialized for @{settings.TELEGRAM_BOT_USERNAME}")
+        scheduler.add_job(
+            poll_and_settle_2d_job,
+            "interval",
+            minutes=5,
+            id="thai_2d_background_heartbeat",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+
+        # 8. Thai 3D Live Results Polling & Settlement (1st & 16th of each month, non-overlapping windows)
+        from app.core.threed_service import poll_and_settle_3d_job
+        try:
+            poll_and_settle_3d_job()
+        except Exception as e:
+            print(f"Startup 3D settlement notice: {e}")
+
+        # Fast-polling every minute during rush window 15:28 - 15:40 MMT on 1st & 16th
+        scheduler.add_job(
+            poll_and_settle_3d_job,
+            "cron",
+            day="1,16",
+            hour=15,
+            minute="28-40",
+            id="thai_3d_fast_settlement_cron",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+
+        # Secondary polling every 2 minutes AFTER rush window (15:42-15:58 & 16:00-17:30 MMT)
+        scheduler.add_job(
+            poll_and_settle_3d_job,
+            "cron",
+            day="1,16",
+            hour=15,
+            minute="42-58/2",
+            id="thai_3d_post_rush_cron",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+
+        scheduler.add_job(
+            poll_and_settle_3d_job,
+            "cron",
+            day="1,16",
+            hour="16,17",
+            minute="*/2",
+            id="thai_3d_settlement_cron",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+
+        # General heartbeat every 15 minutes to catch any delayed or rescheduled GLO draws
+        scheduler.add_job(
+            poll_and_settle_3d_job,
+            "interval",
+            minutes=15,
+            id="thai_3d_background_heartbeat",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+
+        # 9. Auto-Close Expired 3D & 2D Draws and Advance Next Upcoming Draws
+        def auto_close_and_advance_draws_job():
+            db = SessionLocal()
+            try:
+                from app.api.admin import ensure_threed_draws_exist, ensure_twod_draws_exist
+                ensure_threed_draws_exist(db)
+                ensure_twod_draws_exist(db)
+            except Exception as e:
+                print(f"auto_close_and_advance_draws_job notice: {e}")
+            finally:
+                db.close()
+
+        try:
+            auto_close_and_advance_draws_job()
+        except Exception as e:
+            print(f"Startup draw cutoff notice: {e}")
+
+        scheduler.add_job(
+            auto_close_and_advance_draws_job,
+            "interval",
+            minutes=5,
+            id="auto_close_and_advance_draws_interval",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+
+        # 10. Idempotent startup catch-up for Tuesday 11:00 AM MMT Weekly Settlement (if Render slept past 11:00 AM Tue)
+        try:
+            curr_mmt_dt = now_mmt()
+            if curr_mmt_dt.weekday() == 1 and curr_mmt_dt.hour >= 11:
+                from app.core.timezone_utils import get_tuesday_settlement_dates
+                from app.models.bonus import WeeklyBonus
+                from app.models.user import AgentCommissionLog
+                pm_str, ps_str, st_str = get_tuesday_settlement_dates(curr_mmt_dt)
+                catchup_db = SessionLocal()
+                try:
+                    bonus_done = catchup_db.query(WeeklyBonus).filter(
+                        WeeklyBonus.week_start_date == pm_str,
+                        WeeklyBonus.week_end_date == ps_str,
+                        WeeklyBonus.is_credited == True
+                    ).first() is not None
+                    comm_done = catchup_db.query(AgentCommissionLog).filter(
+                        AgentCommissionLog.settlement_batch.in_([f"SETTLE-{st_str}", f"WITHHELD-{st_str}"])
+                    ).first() is not None
+                    if not bonus_done or not comm_done:
+                        run_tuesday_weekly_settlement(db=catchup_db)
+                finally:
+                    catchup_db.close()
+        except Exception as catchup_ex:
+            startup_logger.warning(f"Tuesday weekly settlement catch-up notice: {catchup_ex}")
+
+        scheduler.start()
+        scheduler_started = True
+        print("APScheduler started: Active schedules:")
+        print("  - Nightly 02:00 AM MMT 3-month Data Archiving")
+        print("  - Every Tuesday 11:00 AM MMT Weekly Bonus & Agent Commission Settlement")
+        print("  - Wed/Sat/Sun 03:30 PM MMT 4:30 PM Cutoff Reminders")
+        print("  - Wed/Sat/Sun 06:00 PM MMT Singapore Pools Results Polling")
+        print("  - Recurring 3-min Telegram Pending Withdrawal Reminders")
+
+        # Start Telegram Bot Background Listener for Sign Up / Forgot Password OTP
+        start_telegram_bot_background()
+        print(f"Telegram Bot poller initialized for @{settings.TELEGRAM_BOT_USERNAME}")
     
     yield
     
     # Shutdown
-    scheduler.shutdown()
-    print("APScheduler cleanly shut down.")
+    if scheduler_started:
+        scheduler.shutdown()
+        print("APScheduler cleanly shut down.")
+    if advisory_conn is not None:
+        try:
+            advisory_conn.execute(text("SELECT pg_advisory_unlock(84729001)"))
+        except Exception:
+            pass
+        finally:
+            advisory_conn.close()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

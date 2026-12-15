@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, ForeignKey, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.database import Base
 from app.core.timezone_utils import now_mmt
@@ -6,10 +6,13 @@ from app.core.timezone_utils import now_mmt
 class WeeklyBonus(Base):
     """
     Weekly Bonus records:
-    10% cashback bonus distributed every Monday at 11:00 AM MMT
-    for players who bet >= 10,000 MMK on at least one draw day (Wed, Sat, Sun).
+    10% cashback bonus distributed every Tuesday at 11:00 AM MMT
+    for players who bet >= 10,000 MMK on all 3 draw days (Wed, Sat, Sun).
     """
     __tablename__ = "weekly_bonuses"
+    __table_args__ = (
+        UniqueConstraint("user_id", "week_start_date", "week_end_date", name="uq_weekly_bonus_user_week"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)

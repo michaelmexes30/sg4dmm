@@ -178,3 +178,16 @@ body {
   font-family: 'Cinzel', serif;
 }
 
+/* Mobile WebView / Capacitor Safe Area Insets */
+.safe-area-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-area-bottom {
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.pb-safe-nav {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+

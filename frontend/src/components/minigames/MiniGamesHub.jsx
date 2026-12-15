@@ -193,7 +193,11 @@ export default function MiniGamesHub({ onOpenDeposit }) {
       )}
 
       {activeTab === 'card_wheel' && (
-        <CardWheelGame onOpenDeposit={onOpenDeposit} onBalanceChange={() => refreshProfile()} />
+        <CardWheelGame
+          onOpenDeposit={onOpenDeposit}
+          onBack={() => setActiveTab('wheel')}
+          onBalanceChange={() => refreshProfile()}
+        />
       )}
 
       {activeTab === 'coin' && (

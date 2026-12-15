@@ -47,9 +47,8 @@ def parse_dt(v):
 
 def auto_migrate_sqlite_to_active_db(engine, force: bool = False):
     """
-    Automatically detects if the connected database (e.g. fresh PostgreSQL on Render)
-    has zero or few users, and populates all historical data from backend/sg4dmyanmar.db.
-    Also ensures the user's SLIP-2D-20261029-BB4D77 is completely restored.
+    Populates historical data from backend/sg4dmyanmar.db into the active DB.
+    Guarded so it NEVER runs implicitly unless force=True or ALLOW_SQLITE_AUTO_MIGRATE == "1".
     Returns a diagnostic dict.
     """
     diagnostic = {
@@ -62,6 +61,10 @@ def auto_migrate_sqlite_to_active_db(engine, force: bool = False):
         "final_users_count": 0,
         "final_2d_bets_count": 0
     }
+
+    if not force and os.getenv("ALLOW_SQLITE_AUTO_MIGRATE") != "1":
+        diagnostic["errors"].append("Auto-migration skipped: requires force=True or ALLOW_SQLITE_AUTO_MIGRATE=1.")
+        return diagnostic
 
     # 1. Locate SQLite database file (prefer largest)
     possible_paths = [
@@ -93,10 +96,9 @@ def auto_migrate_sqlite_to_active_db(engine, force: bool = False):
     try:
         current_users_count = db.query(func.count(User.id)).scalar() or 0
         current_bets_count = db.query(func.count(BetSlip.id)).scalar() or 0
-        if not force and current_users_count >= 50 and current_bets_count >= 10:
-            diagnostic["user_2d_slip_restored"] = _restore_2d_bet_slip(db)
+        if not force and (current_users_count > 0 or current_bets_count > 0):
             diagnostic["success"] = True
-            diagnostic["message"] = f"DB already has {current_users_count} users."
+            diagnostic["message"] = f"DB already has {current_users_count} users; skipping destructive migration."
             diagnostic["final_users_count"] = current_users_count
             diagnostic["final_2d_bets_count"] = db.query(func.count(BetItem.id)).filter(BetItem.game_type == "2D").scalar() or 0
             return diagnostic
@@ -211,11 +213,12 @@ def auto_migrate_sqlite_to_active_db(engine, force: bool = False):
 
     sqlite_conn.close()
 
-    # 5. Restore user's 2D Bet Slip SLIP-2D-20261029-BB4D77
+    # 5. Optionally restore 2D Bet Slip SLIP-2D-20261029-BB4D77 only when explicitly migrating
     db = SessionLocal()
     try:
-        restored = _restore_2d_bet_slip(db)
-        diagnostic["user_2d_slip_restored"] = restored
+        if force or os.getenv("RESTORE_LEGACY_2D_SLIP") == "1":
+            restored = _restore_2d_bet_slip(db)
+            diagnostic["user_2d_slip_restored"] = restored
         if is_postgres:
             try:
                 db.execute(text("SELECT setval(pg_get_serial_sequence('bet_slips', 'id'), coalesce(max(id), 1) + 1, false) FROM bet_slips"))

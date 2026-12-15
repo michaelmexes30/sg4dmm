@@ -137,15 +137,28 @@ def get_financial_dashboard(
         WeeklyBonus.is_credited == True
     ).scalar() or 0.0
 
-    # Net profit = (total_bets - total_payouts - total_commissions - total_bonuses) + mini_games_net_all_time
-    total_net_profit = (float(total_bets) - float(total_payouts) - float(total_commissions) - float(total_bonuses)) + mini_games_net_all_time
+    # All-time & today's Operational Expenses (EXPENSE_OUT)
+    total_opex = db.query(func.coalesce(func.sum(OwnerCashMovement.amount), 0.0)).filter(
+        OwnerCashMovement.movement_type == "EXPENSE_OUT",
+        OwnerCashMovement.is_archived == False
+    ).scalar() or 0.0
+
+    today_opex = db.query(func.coalesce(func.sum(OwnerCashMovement.amount), 0.0)).filter(
+        OwnerCashMovement.movement_type == "EXPENSE_OUT",
+        OwnerCashMovement.is_archived == False,
+        OwnerCashMovement.created_at_mmt >= today_start,
+        OwnerCashMovement.created_at_mmt < today_end
+    ).scalar() or 0.0
+
+    # Net profit = (total_bets - total_payouts - total_commissions - total_bonuses - total_opex) + mini_games_net_all_time
+    total_net_profit = (float(total_bets) - float(total_payouts) - float(total_commissions) - float(total_bonuses) - float(total_opex)) + mini_games_net_all_time
 
     # Today's daily summary
     today_summary = db.query(DailyLedgerSummary).filter(DailyLedgerSummary.date_str == today_str).first()
     today_pay = today_summary.total_payouts if today_summary else 0.0
     today_comm = today_summary.total_agent_commissions if today_summary else 0.0
     today_bonus = today_summary.total_weekly_bonuses if today_summary else 0.0
-    today_net = (today_bets - today_pay - today_comm - today_bonus) + today_mini_games_net
+    today_net = (today_bets - today_pay - today_comm - today_bonus - float(today_opex)) + today_mini_games_net
 
     # Active pool
     active_pool = db.query(func.coalesce(func.sum(BetSlip.total_stake), 0.0)).filter(
@@ -155,7 +168,7 @@ def get_financial_dashboard(
     # User / Agent counts
     total_registered_users = db.query(func.count(User.id)).filter(User.role == UserRole.USER, User.is_simulated == False).scalar() or 0
     total_agents_count = db.query(func.count(User.id)).filter(User.role == UserRole.AGENT).scalar() or 0
-    total_customer_balance = db.query(func.coalesce(func.sum(User.balance), 0.0)).filter(User.role == UserRole.USER).scalar() or 0.0
+    total_customer_balance = db.query(func.coalesce(func.sum(User.balance), 0.0)).filter(User.role == UserRole.USER, User.is_simulated == False).scalar() or 0.0
 
     # Active open draw
     active_draw = (
@@ -249,6 +262,8 @@ def get_financial_dashboard(
         "total_commissions_all_time": float(total_commissions),
         "pending_commissions_all_time": float(pending_commissions),
         "total_bonuses_all_time": float(total_bonuses),
+        "total_opex_all_time": float(total_opex),
+        "today_opex": float(today_opex),
         "mini_games_net_all_time": float(mini_games_net_all_time),
         "today_mini_games_net": float(today_mini_games_net),
         "total_net_profit": float(total_net_profit),
@@ -1732,6 +1747,8 @@ def toggle_user_status(
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
     target.is_active = not target.is_active
+    if not target.is_active:
+        target.token_version = int(getattr(target, "token_version", 0) or 0) + 1
     db.commit()
     return {"status": "success", "user_id": target.id, "is_active": target.is_active}
 
@@ -3191,10 +3208,14 @@ def update_system_user(
         u.nickname = req.nickname
     if req.is_suspended is not None:
         u.is_suspended = req.is_suspended
+        if req.is_suspended:
+            u.token_version = int(getattr(u, "token_version", 0) or 0) + 1
     if req.role is not None:
         u.role = UserRole.ADMIN if req.role.lower() == "admin" else (UserRole.AGENT if req.role.lower() == "agent" else UserRole.CUSTOMER_SERVICE)
+        u.token_version = int(getattr(u, "token_version", 0) or 0) + 1
     if req.password:
         u.hashed_password = hash_password(req.password)
+        u.token_version = int(getattr(u, "token_version", 0) or 0) + 1
         
     if u.role == UserRole.AGENT:
         changed_lvl = req.level is not None and req.level != u.level
@@ -3313,6 +3334,8 @@ def toggle_app_user_status(
     if not u:
         raise HTTPException(status_code=404, detail="Player not found")
     u.is_suspended = not u.is_suspended
+    if u.is_suspended:
+        u.token_version = int(getattr(u, "token_version", 0) or 0) + 1
     db.commit()
     return {"status": "success", "user_id": u.id, "is_suspended": bool(u.is_suspended)}
 
@@ -3619,12 +3642,14 @@ def get_reports_financial(
 
     dates_query = set()
 
-    # 1. Bet stakes & ticket counts grouped by (date, game_type)
+    # 1. Bet stakes & ticket counts grouped by (date, game_type), excluding CANCELLED / VOID
     bet_agg_q = db.query(
         func.date(BetSlip.created_at).label("d"),
         BetSlip.game_type,
         func.coalesce(func.sum(BetSlip.total_stake), 0.0).label("stake"),
         func.count(BetSlip.id).label("cnt")
+    ).filter(
+        BetSlip.status.notin_([BetSlipStatus.CANCELLED, BetSlipStatus.VOID])
     )
     if dt_from:
         bet_agg_q = bet_agg_q.filter(BetSlip.created_at >= dt_from)
@@ -3655,7 +3680,11 @@ def get_reports_financial(
             func.coalesce(func.sum(BetSlip.total_stake), 0.0).label("stake")
         )
         .join(TwoDDraw, BetSlip.draw_id == TwoDDraw.id)
-        .filter(BetSlip.game_type == "2D", TwoDDraw.session == "morning")
+        .filter(
+            BetSlip.game_type == "2D",
+            TwoDDraw.session == "morning",
+            BetSlip.status.notin_([BetSlipStatus.CANCELLED, BetSlipStatus.VOID])
+        )
     )
     if dt_from:
         m2d_q = m2d_q.filter(BetSlip.created_at >= dt_from)
@@ -3848,8 +3877,8 @@ def get_reports_financial(
     if to_date:
         sorted_dates = [d for d in sorted_dates if d <= to_date]
 
-    # Live total customer balance
-    total_cust_bal = db.query(func.coalesce(func.sum(User.balance), 0.0)).filter(User.role == UserRole.USER).scalar() or 0.0
+    # Live total customer balance (excluding simulated accounts)
+    total_cust_bal = db.query(func.coalesce(func.sum(User.balance), 0.0)).filter(User.role == UserRole.USER, User.is_simulated == False).scalar() or 0.0
 
     reports = []
     tot_4d_bet = 0.0
@@ -5099,16 +5128,53 @@ def edit_2d_bet_number(
     if not clean_num.isdigit() or len(clean_num) != 2:
         raise HTTPException(status_code=400, detail="2D ဂဏန်းသည် 00 မှ 99 အထိ ဂဏန်း ၂ လုံး ဖြစ်ရပါမည်။")
 
-    bi = db.query(BetItem).filter(BetItem.id == item_id).first()
+    bi = db.query(BetItem).filter(BetItem.id == item_id, BetItem.game_type == "2D").with_for_update().first()
     if not bi:
         raise HTTPException(status_code=404, detail="2D Bet Item not found")
-    bs = db.query(BetSlip).filter(BetSlip.id == bi.slip_id).first()
-    d = db.query(TwoDDraw).filter(TwoDDraw.id == bs.draw_id).first() if bs else None
+    bs = db.query(BetSlip).filter(BetSlip.id == bi.slip_id, BetSlip.game_type == "2D").with_for_update().first()
+    if not bs:
+        raise HTTPException(status_code=404, detail="2D Bet Slip not found")
+    if bs.status in [BetSlipStatus.WON, BetSlipStatus.LOST, BetSlipStatus.VOID, BetSlipStatus.CANCELLED]:
+        raise HTTPException(status_code=400, detail="ထီပေါက်စဉ် ထွက်ပြီး သို့မဟုတ် ပယ်ဖျက်ပြီးဖြစ်၍ ပြင်ဆင်ခွင့်ပိတ်ထားပါသည်")
 
-    if d and d.status == "SETTLED":
+    d = db.query(TwoDDraw).filter(TwoDDraw.id == bs.draw_id).with_for_update().first()
+    if not d:
+        raise HTTPException(status_code=404, detail="2D Draw not found")
+    if d.status == "SETTLED":
         raise HTTPException(status_code=400, detail="ထီပေါက်စဉ်ထွက်ပြီးဖြစ်၍ ပြင်ဆင်ခွင့်ပိတ်ထားပါသည်")
 
-    old_number = bi.number
+    if clean_num in set(d.closed_numbers or []):
+        raise HTTPException(
+            status_code=400,
+            detail=f"2D ဂဏန်း '{clean_num}' သည် ထိုးကြေးပိတ်ထားသော Closed Number ဖြစ်ပါသဖြင့် ပြောင်းလဲ၍မရပါ"
+        )
+
+    old_number = str(bi.number).strip().zfill(2)
+    if clean_num != old_number:
+        setting = db.query(SystemSetting).first()
+        max_2d_risk = float(getattr(setting, "twod_max_risk_per_number", 100000.0) or 100000.0)
+        if max_2d_risk > 0:
+            existing_sum = (
+                db.query(func.coalesce(func.sum(BetItem.item_stake), 0.0))
+                .join(BetSlip, BetItem.slip_id == BetSlip.id)
+                .filter(
+                    BetSlip.game_type == "2D",
+                    BetSlip.draw_id == d.id,
+                    BetSlip.status.notin_([BetSlipStatus.CANCELLED, BetSlipStatus.VOID]),
+                    BetItem.number == clean_num,
+                    BetItem.id != bi.id,
+                )
+                .scalar()
+                or 0.0
+            )
+            add_stk = float(bi.item_stake or 0.0)
+            if float(existing_sum) + add_stk > max_2d_risk:
+                rem = max(0.0, max_2d_risk - float(existing_sum))
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"2D ဂဏန်း '{clean_num}' သည် ဘရိတ်ကန့်သတ်ချက် ({max_2d_risk:,.0f} Ks) ကျော်လွန်နေပါသည် (လက်ကျန်ထိုးနိုင်ငွေ: {rem:,.0f} Ks)။"
+                )
+
     bi.number = clean_num
     bi.combinations_json = json.dumps([clean_num])
     bi.combination_count = 1
@@ -5525,24 +5591,92 @@ def edit_3d_bet_number(
     admin_user: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
+    from itertools import permutations
+
     raw_num = payload.get("new_number", "")
     clean_num = str(raw_num).strip().zfill(3)
     if not clean_num.isdigit() or len(clean_num) != 3:
         raise HTTPException(status_code=400, detail="3D ဂဏန်းသည် 000 မှ 999 အထိ ဂဏန်း ၃ လုံး ဖြစ်ရပါမည်။")
 
-    bi = db.query(BetItem).filter(BetItem.id == item_id).first()
+    bi = db.query(BetItem).filter(BetItem.id == item_id, BetItem.game_type == "3D").with_for_update().first()
     if not bi:
         raise HTTPException(status_code=404, detail="3D Bet Item not found")
-    bs = db.query(BetSlip).filter(BetSlip.id == bi.slip_id).first()
-    d = db.query(ThreeDDraw).filter(ThreeDDraw.id == bs.draw_id).first() if bs else None
+    bs = db.query(BetSlip).filter(BetSlip.id == bi.slip_id, BetSlip.game_type == "3D").with_for_update().first()
+    if not bs:
+        raise HTTPException(status_code=404, detail="3D Bet Slip not found")
+    if bs.status in [BetSlipStatus.WON, BetSlipStatus.LOST, BetSlipStatus.VOID, BetSlipStatus.CANCELLED]:
+        raise HTTPException(status_code=400, detail="ထီပေါက်စဉ် ထွက်ပြီး သို့မဟုတ် ပယ်ဖျက်ပြီးဖြစ်၍ ပြင်ဆင်ခွင့်ပိတ်ထားပါသည်")
 
-    if d and d.status == "SETTLED":
+    d = db.query(ThreeDDraw).filter(ThreeDDraw.id == bs.draw_id).with_for_update().first()
+    if not d:
+        raise HTTPException(status_code=404, detail="3D Draw not found")
+    if d.status == "SETTLED":
         raise HTTPException(status_code=400, detail="ထီပေါက်စဉ်ထွက်ပြီးဖြစ်၍ ပြင်ဆင်ခွင့်ပိတ်ထားပါသည်")
+
+    btype = (bi.bet_type or "STRAIGHT").upper()
+    if btype in ["R", "BOX"]:
+        new_combos = sorted(list(set(["".join(p) for p in permutations(clean_num)])))
+        expected_cnt = max(1, int(bi.combination_count or 1))
+        if len(new_combos) != expected_cnt:
+            raise HTTPException(
+                status_code=400,
+                detail=f"3D {btype} ပတ်လည်ဂဏန်း အတွဲအရေအတွက် ({len(new_combos)}) သည် မူလထိုးထားသော အတွဲအရေအတွက် ({expected_cnt}) နှင့် ကိုက်ညီမှုမရှိပါ။"
+            )
+        unit_stake = float(bi.big_amount or 0.0)
+        if unit_stake <= 0:
+            unit_stake = float(bi.item_stake or 0.0) / expected_cnt
+    else:
+        new_combos = [clean_num]
+        unit_stake = float(bi.big_amount or bi.item_stake or 0.0)
+
+    closed_set = set(d.closed_numbers or [])
+    blocked = [c for c in new_combos if c in closed_set]
+    if blocked:
+        raise HTTPException(
+            status_code=400,
+            detail=f"3D ဂဏန်း '{blocked[0]}' သည် ထိုးကြေးပိတ်ထားသော Closed Number ဖြစ်ပါသဖြင့် ပြောင်းလဲ၍မရပါ"
+        )
+
+    setting = db.query(SystemSetting).first()
+    max_3d_risk = float(getattr(setting, "threed_max_risk_per_number", 200000.0) or 200000.0)
+    if max_3d_risk > 0:
+        existing_3d_items = (
+            db.query(BetItem)
+            .join(BetSlip, BetItem.slip_id == BetSlip.id)
+            .filter(
+                BetSlip.game_type == "3D",
+                BetSlip.draw_id == d.id,
+                BetSlip.status.notin_([BetSlipStatus.CANCELLED, BetSlipStatus.VOID]),
+                BetItem.id != bi.id,
+            )
+            .all()
+        )
+        exposure_3d = {}
+        for ex_bi in existing_3d_items:
+            ex_bt = (ex_bi.bet_type or "STRAIGHT").upper()
+            try:
+                ex_combos = json.loads(ex_bi.combinations_json) if ex_bi.combinations_json else [ex_bi.number]
+            except Exception:
+                ex_combos = [ex_bi.number]
+            u_stk = float(ex_bi.big_amount or 0.0) if ex_bt in ["R", "BOX"] else float(ex_bi.big_amount or ex_bi.item_stake or 0.0)
+            if u_stk <= 0 and ex_combos:
+                u_stk = float(ex_bi.item_stake or 0.0) / max(1, len(ex_combos))
+            for ex_c in ex_combos:
+                k = str(ex_c).strip().zfill(3)
+                exposure_3d[k] = exposure_3d.get(k, 0.0) + u_stk
+        for c in new_combos:
+            cur_exp = exposure_3d.get(c, 0.0)
+            if cur_exp + unit_stake > max_3d_risk:
+                rem = max(0.0, max_3d_risk - cur_exp)
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"3D ဂဏန်း '{c}' သည် ဘရိတ်ကန့်သတ်ချက် ({max_3d_risk:,.0f} Ks) ကျော်လွန်နေပါသည် (လက်ကျန်ထိုးနိုင်ငွေ: {rem:,.0f} Ks)။"
+                )
 
     old_number = bi.number
     bi.number = clean_num
-    bi.combinations_json = json.dumps([clean_num])
-    bi.combination_count = 1
+    bi.combinations_json = json.dumps(new_combos)
+    bi.combination_count = len(new_combos)
 
     existing_logs = []
     try:
@@ -5614,7 +5748,7 @@ def void_and_refund_3d_bet_slip(
     Voids an invalid or late 3D bet slip and refunds the stake to the player's balance.
     Logs a Transaction, FinancialLedger record, and dispatches an In-App Notification.
     """
-    slip = db.query(BetSlip).filter(BetSlip.id == slip_id, BetSlip.game_type == "3D").first()
+    slip = db.query(BetSlip).filter(BetSlip.id == slip_id, BetSlip.game_type == "3D").with_for_update().first()
     if not slip:
         raise HTTPException(status_code=404, detail="3D Bet Slip မတွေ့ရှိပါ")
 
@@ -5634,15 +5768,15 @@ def void_and_refund_3d_bet_slip(
         item.is_won = 0
         item.item_payout = 0.0
 
-    # 2. Refund player balance
-    player = db.query(User).filter(User.id == slip.user_id).first()
+    # 2. Refund player balance (row-locked)
+    player = db.query(User).filter(User.id == slip.user_id).with_for_update().first()
     if player and refund_amount > 0:
         player.balance = float(player.balance or 0.0) + refund_amount
 
-        # Record Refund Transaction
+        # Record Refund Transaction (never misclassify as DEPOSIT)
         tx = Transaction(
             user_id=player.id,
-            tx_type=TransactionType.DEPOSIT,
+            tx_type=TransactionType.REFUND,
             gateway="SG4D 3D",
             transaction_id=f"REFUND-{slip.slip_code}",
             receiver_id=f"Player #{player.id} ({player.phone})",
@@ -5663,7 +5797,7 @@ def void_and_refund_3d_bet_slip(
 
         # Financial Ledger Record
         ledger = FinancialLedger(
-            entry_type=LedgerEntryType.DEPOSIT,
+            entry_type=LedgerEntryType.REFUND,
             amount=refund_amount,
             running_balance=player.balance,
             reference_id=slip.slip_code,

@@ -278,11 +278,11 @@ def place_bet_slip(
     else:
         raise HTTPException(status_code=400, detail="Please select at least one draw day.")
 
-    draws = []
+    draws_by_id = {}
     current_time = now_mmt()
 
-    for d_id in target_draw_ids:
-        d = db.query(LotteryDraw).filter(LotteryDraw.id == d_id).first()
+    for d_id in sorted(target_draw_ids):
+        d = db.query(LotteryDraw).filter(LotteryDraw.id == d_id).with_for_update().first()
         if not d:
             raise HTTPException(status_code=404, detail=f"Draw ID {d_id} not found.")
         if d.status != DrawStatus.OPEN:
@@ -294,7 +294,9 @@ def place_bet_slip(
                 status_code=400, 
                 detail=f"Betting rejected for {d.draw_date}: {cutoff_reason}"
             )
-        draws.append(d)
+        draws_by_id[d_id] = d
+
+    draws = [draws_by_id[d_id] for d_id in target_draw_ids]
 
     if not req.items:
         raise HTTPException(status_code=400, detail="Bet slip cannot be empty.")
@@ -396,6 +398,8 @@ def place_bet_slip(
             status_code=403,
             detail="သင့်အကောင့်သည် အပတ်စဉ် စာရင်းမရှင်းရသေးသောကြောင့် ထိုးခွင့်ယာယီပိတ်ထားပါသည် (Betting is locked due to unsettled weekly balance). ကျေးဇူးပြု၍ Admin ထံ စာရင်းရှင်းလင်းပေးပါခင်ဗျာ။"
         )
+    if getattr(locked_user, 'is_suspended', False):
+        raise HTTPException(status_code=403, detail="Account is suspended.")
     current_user = locked_user
 
     setting_row = db.query(SystemSetting).first()
@@ -624,7 +628,7 @@ def place_2d_bet_slip(
     max_bet_val = float(getattr(setting, "twod_max_bet", 50000.0) or 50000.0)
     comm_rate = float(setting.twod_commission_rate) / 100.0 if getattr(setting, "twod_commission_rate", None) is not None else 0.0
 
-    draw = db.query(TwoDDraw).filter(TwoDDraw.id == req.draw_id).first()
+    draw = db.query(TwoDDraw).filter(TwoDDraw.id == req.draw_id).with_for_update().first()
     if not draw:
         raise HTTPException(status_code=404, detail="2D Session မတွေ့ရှိပါ")
     if draw.status != "OPEN":
@@ -746,6 +750,13 @@ def place_2d_bet_slip(
     locked_user = db.query(User).filter(User.id == current_user.id).with_for_update().first()
     if not locked_user:
         raise HTTPException(status_code=404, detail="User not found.")
+    if getattr(locked_user, 'is_betting_locked', False):
+        raise HTTPException(
+            status_code=403,
+            detail="သင့်အကောင့်သည် အပတ်စဉ် စာရင်းမရှင်းရသေးသောကြောင့် ထိုးခွင့်ယာယီပိတ်ထားပါသည် (Betting is locked due to unsettled debt)."
+        )
+    if getattr(locked_user, 'is_suspended', False):
+        raise HTTPException(status_code=403, detail="Account is suspended.")
     current_user = locked_user
 
     is_agent = current_user.role == UserRole.AGENT
@@ -899,7 +910,7 @@ def place_3d_bet_slip(
     max_bet_val = float(getattr(setting, "threed_max_bet", 50000.0) or 50000.0)
     comm_rate = float(setting.threed_commission_rate) / 100.0 if getattr(setting, "threed_commission_rate", None) is not None else 0.15
 
-    draw = db.query(ThreeDDraw).filter(ThreeDDraw.id == req.draw_id).first()
+    draw = db.query(ThreeDDraw).filter(ThreeDDraw.id == req.draw_id).with_for_update().first()
     if not draw:
         raise HTTPException(status_code=404, detail="3D Draw မတွေ့ရှိပါ")
 
@@ -1003,6 +1014,13 @@ def place_3d_bet_slip(
     locked_user = db.query(User).filter(User.id == current_user.id).with_for_update().first()
     if not locked_user:
         raise HTTPException(status_code=404, detail="User not found.")
+    if getattr(locked_user, 'is_betting_locked', False):
+        raise HTTPException(
+            status_code=403,
+            detail="သင့်အကောင့်သည် အပတ်စဉ် စာရင်းမရှင်းရသေးသောကြောင့် ထိုးခွင့်ယာယီပိတ်ထားပါသည် (Betting is locked due to unsettled debt)."
+        )
+    if getattr(locked_user, 'is_suspended', False):
+        raise HTTPException(status_code=403, detail="Account is suspended.")
     current_user = locked_user
 
     is_agent = current_user.role == UserRole.AGENT

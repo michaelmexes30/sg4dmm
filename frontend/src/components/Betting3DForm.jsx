@@ -97,11 +97,12 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
   const handleAddItem = (e) => {
     e?.preventDefault();
     setErrorMsg('');
-    const clean = numberInput.trim().padStart(3, '0');
-    if (!clean || clean.length !== 3 || isNaN(clean)) {
+    const rawStr = numberInput.trim();
+    if (!/^\d{1,3}$/.test(rawStr)) {
       setErrorMsg('ကျေးဇူးပြု၍ 000 မှ 999 အတွင်း ဂဏန်း ၃ လုံး ရိုက်ထည့်ပါ');
       return;
     }
+    const clean = rawStr.padStart(3, '0');
 
     if (currentDraw?.status !== 'OPEN') {
       setErrorMsg(`3D ပွဲစဉ် (${currentDraw?.draw_date || ''}) အား ထိုးကြေးပိတ်ထားပြီးဖြစ်ပါသည် (Betting is closed)`);
@@ -550,7 +551,7 @@ export default function Betting3DForm({ onOpenDeposit, onBetPlaced }) {
             ) : (
               <button
                 onClick={handlePlaceBet}
-                disabled={submitting || selectedItems.length === 0}
+                disabled={submitting || selectedItems.length === 0 || currentDraw?.status !== 'OPEN'}
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white font-black text-sm uppercase tracking-wider shadow-lg shadow-purple-950 hover:brightness-110 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {submitting ? (

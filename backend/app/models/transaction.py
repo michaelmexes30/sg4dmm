@@ -8,6 +8,7 @@ class TransactionType(str, enum.Enum):
     DEPOSIT = "DEPOSIT"
     WITHDRAWAL = "WITHDRAWAL"
     WIN_PAYOUT = "WIN_PAYOUT"
+    REFUND = "REFUND"
 
 class GatewayType(str, enum.Enum):
     KPAY = "kpay"

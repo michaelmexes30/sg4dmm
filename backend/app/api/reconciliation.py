@@ -1,5 +1,5 @@
 from typing import Optional, Dict, Any, List
-from datetime import datetime
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -268,11 +268,12 @@ def _compute_live_period(
             elif gw == "bank":
                 owner_in_bank += amt
         elif mt in ("PROFIT_OUT", "EXPENSE_OUT"):
-            if gw == "kpay":
+            bucket = _bucket_gateway(gw) or gw
+            if bucket == "kpay":
                 owner_out_kpay += amt
-            elif gw == "wavepay":
+            elif bucket == "wavepay":
                 owner_out_wave += amt
-            elif gw == "bank":
+            elif bucket == "bank":
                 owner_out_bank += amt
         elif mt == "TRANSFER_KPAY_TO_WAVE":
             owner_out_kpay += amt
@@ -341,7 +342,7 @@ def _compute_live_period(
 
     customer_wallet_total = float(
         db.query(func.coalesce(func.sum(User.balance), 0.0))
-        .filter(User.role == UserRole.USER, User.is_simulated == False)
+        .filter(User.role.in_([UserRole.USER, UserRole.AGENT]), User.is_simulated == False)
         .scalar()
         or 0.0
     )
@@ -532,7 +533,29 @@ def set_opening_baseline(
     wave_b64 = _validate_screenshot_b64(req.wave_screenshot_b64, "WavePay")
     bank_b64 = _validate_screenshot_b64(req.bank_screenshot_b64, "Bank")
 
+    now = now_mmt()
     if req.reset_staging:
+        close_ts = now - timedelta(seconds=1)
+        admin_label = admin_user.username or _admin_display_name(admin_user)
+        prior_pending = (
+            db.query(Transaction)
+            .filter(
+                Transaction.status == TransactionStatus.MANUAL_REVIEW,
+                Transaction.created_at <= now,
+            )
+            .with_for_update()
+            .all()
+        )
+        for ptx in prior_pending:
+            ptx.status = TransactionStatus.REJECTED
+            ptx.reviewed_by = admin_label
+            ptx.reviewed_at = close_ts
+            ptx.verification_notes = (
+                f"{ptx.verification_notes} | Closed by Staging Reset"
+                if ptx.verification_notes
+                else "Closed by Staging Reset"
+            )
+        db.flush()
         db.query(CashReconciliationSnapshot).filter(
             CashReconciliationSnapshot.is_active_baseline == True
         ).update({"is_active_baseline": False}, synchronize_session=False)
@@ -540,7 +563,6 @@ def set_opening_baseline(
             OwnerCashMovement.is_archived == False
         ).update({"is_archived": True}, synchronize_session=False)
 
-    now = now_mmt()
     actual_kpay = round(float(req.actual_kpay or 0.0), 2)
     actual_wave = round(float(req.actual_wave or 0.0), 2)
     actual_bank = round(float(req.actual_bank or 0.0), 2)
@@ -548,7 +570,7 @@ def set_opening_baseline(
 
     customer_wallet_total = float(
         db.query(func.coalesce(func.sum(User.balance), 0.0))
-        .filter(User.role == UserRole.USER, User.is_simulated == False)
+        .filter(User.role.in_([UserRole.USER, UserRole.AGENT]), User.is_simulated == False)
         .scalar()
         or 0.0
     )

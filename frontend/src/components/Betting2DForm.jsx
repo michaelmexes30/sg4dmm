@@ -84,11 +84,11 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced }) {
     setErrorMsg('');
     const validNums = [];
     numsList.forEach(raw => {
-      const clean = String(raw).trim().padStart(2, '0');
-      if (clean.length === 2 && !isNaN(clean)) {
-        if (!closedSet.has(clean)) {
-          validNums.push(clean);
-        }
+      const rawStr = String(raw).trim();
+      if (!/^\d{1,2}$/.test(rawStr)) return;
+      const clean = rawStr.padStart(2, '0');
+      if (!closedSet.has(clean)) {
+        validNums.push(clean);
       }
     });
 
@@ -124,7 +124,9 @@ export default function Betting2DForm({ onOpenDeposit, onBetPlaced }) {
     const parts = numberInput.split(/[\s,\/]+/).filter(Boolean);
     const toAdd = [];
     parts.forEach(p => {
-      const clean = p.trim().padStart(2, '0');
+      const rawStr = p.trim();
+      if (!/^\d{1,2}$/.test(rawStr)) return;
+      const clean = rawStr.padStart(2, '0');
       toAdd.push(clean);
       const rev = clean.split('').reverse().join('');
       toAdd.push(rev);

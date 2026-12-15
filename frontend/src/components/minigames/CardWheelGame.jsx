@@ -198,7 +198,7 @@ class ArcadeAudioEngine {
 
 const audio = new ArcadeAudioEngine();
 
-export default function CardWheelGame({ onOpenDeposit, onBack }) {
+export default function CardWheelGame({ onOpenDeposit, onBack, onBalanceChange }) {
   const { user, refreshProfile } = useAuth();
 
   // Selected chip amount for placing bets
@@ -477,6 +477,7 @@ export default function CardWheelGame({ onOpenDeposit, onBack }) {
             if (res.is_win) {
               audio.playWin(false);
             }
+            if (onBalanceChange) onBalanceChange();
             if (refreshProfile) refreshProfile();
             return;
           }
@@ -508,6 +509,7 @@ export default function CardWheelGame({ onOpenDeposit, onBack }) {
                 audio.playWin(res.is_tie);
               }
 
+              if (onBalanceChange) onBalanceChange();
               if (refreshProfile) refreshProfile();
             });
           }, 1200);
@@ -678,13 +680,16 @@ export default function CardWheelGame({ onOpenDeposit, onBack }) {
         {/* 1. TOP HEADER BAR */}
         <div className="flex items-center justify-between gap-2 mb-2 px-1">
           {/* Back Button */}
-          <button
-            onClick={onBack}
-            className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#3a2213] to-[#1f120a] border border-[#d4af37]/60 flex items-center justify-center text-amber-300 hover:text-white shadow-md active:scale-95 transition-transform cursor-pointer"
-            title="Back"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#3a2213] to-[#1f120a] border border-[#d4af37]/60 flex items-center justify-center text-amber-300 hover:text-white shadow-md active:scale-95 transition-transform cursor-pointer"
+              title="Back"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+          )}
 
           {/* Ornate Gold Banner Title: "ROYAL CROWN" */}
           <div className="flex-1 flex justify-center">

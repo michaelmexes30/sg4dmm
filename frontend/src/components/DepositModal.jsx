@@ -57,7 +57,7 @@ export default function DepositModal({ isOpen, onClose }) {
   const [loading, setLoading] = useState(false);
   const [verificationResult, setVerificationResult] = useState(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
-  const [showQrCode, setShowQrCode] = useState(false);
+  const [openQrKey, setOpenQrKey] = useState(null);
 
   const scrollToTop = () => {
     setTimeout(() => {
@@ -91,6 +91,13 @@ export default function DepositModal({ isOpen, onClose }) {
   const getServerOrigin = () => {
     const base = getApiBase();
     return base.replace(/\/api\/?$/, '');
+  };
+
+  const getQrImageSrc = (qrUrl) => {
+    if (!qrUrl) return '';
+    if (qrUrl.startsWith('http') || qrUrl.startsWith('blob:') || qrUrl.startsWith('data:')) return qrUrl;
+    const origin = getServerOrigin();
+    return `${origin}${qrUrl.startsWith('/') ? '' : '/'}${qrUrl}`;
   };
 
   const getSlipImageSrc = () => {
@@ -436,7 +443,7 @@ export default function DepositModal({ isOpen, onClose }) {
                   <button
                     key={gw.id}
                     type="button"
-                    onClick={() => { setGateway(gw.id); setVerificationResult(null); }}
+                    onClick={() => { setGateway(gw.id); setVerificationResult(null); setOpenQrKey(null); }}
                     className={`py-2 sm:py-3 px-1.5 sm:px-3 rounded-xl font-bold text-xs sm:text-sm transition-all border flex flex-col items-center justify-center space-y-0.5 sm:space-y-1 cursor-pointer ${
                       gateway === gw.id
                         ? 'bg-dark-card border-gold-500 shadow-gold-sm text-gold-300'
@@ -458,7 +465,10 @@ export default function DepositModal({ isOpen, onClose }) {
               </p>
               
               <div className="space-y-2">
-                {currentAccounts.map((acc, idx) => (
+                {currentAccounts.map((acc, idx) => {
+                  const qrKey = `${gateway}-${acc.account_number || idx}`;
+                  const isQrOpen = openQrKey === qrKey;
+                  return (
                   <div key={idx} className="bg-dark-bg p-2.5 sm:p-3 rounded-lg border border-gold-900/60 space-y-2">
                     <div className="flex items-center justify-between">
                       <div>
@@ -471,11 +481,11 @@ export default function DepositModal({ isOpen, onClose }) {
                         {acc.qr_code && (
                           <button
                             type="button"
-                            onClick={() => setShowQrCode(!showQrCode)}
+                            onClick={() => setOpenQrKey(isQrOpen ? null : qrKey)}
                             className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/40 hover:bg-amber-500/20 text-amber-300 text-[10px] sm:text-xs font-bold flex items-center space-x-1 transition-colors cursor-pointer"
                           >
                             <QrCode className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
-                            <span>{showQrCode ? (lang === 'mm' ? 'QR ပိတ်' : 'Hide QR') : (lang === 'mm' ? 'QR စကင်ဖတ်ရန်' : 'Scan QR')}</span>
+                            <span>{isQrOpen ? (lang === 'mm' ? 'QR ပိတ်' : 'Hide QR') : (lang === 'mm' ? 'QR စကင်ဖတ်ရန်' : 'Scan QR')}</span>
                           </button>
                         )}
                         <button
@@ -489,11 +499,11 @@ export default function DepositModal({ isOpen, onClose }) {
                       </div>
                     </div>
 
-                    {showQrCode && acc.qr_code && (
+                    {isQrOpen && acc.qr_code && (
                       <div className="pt-2.5 border-t border-gold-900/40 flex flex-col items-center justify-center space-y-1.5">
                         <div className="w-40 h-40 bg-white p-2.5 rounded-2xl shadow-xl border-2 border-gold-400 flex items-center justify-center">
                           <img 
-                            src={acc.qr_code} 
+                            src={getQrImageSrc(acc.qr_code)} 
                             alt={`${acc.account_name} QR`} 
                             className="w-full h-full object-contain"
                             onError={(e) => { e.target.src = 'https://api.iconify.design/solar:qr-code-bold-duotone.svg?color=%23d4af37'; }}
@@ -505,7 +515,8 @@ export default function DepositModal({ isOpen, onClose }) {
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -534,7 +545,7 @@ export default function DepositModal({ isOpen, onClose }) {
                     type="number"
                     required
                     min="1000"
-                    step="1000"
+                    step="1"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder={t('transferAmountPlaceholder')}
@@ -726,7 +737,7 @@ export default function DepositModal({ isOpen, onClose }) {
                   type="number"
                   required
                   min="1000"
-                  step="1000"
+                  step="1"
                   max={user?.balance || 0}
                   value={withdrawAmount}
                   onChange={(e) => setWithdrawAmount(e.target.value)}
@@ -740,7 +751,12 @@ export default function DepositModal({ isOpen, onClose }) {
                     <button
                       key={amt}
                       type="button"
-                      onClick={() => setWithdrawAmount(amt.toString())}
+                      onClick={() => {
+                        const currentVal = Number(withdrawAmount) || 0;
+                        const maxBal = Number(user?.balance || 0);
+                        const nextVal = maxBal > 0 ? Math.min(currentVal + amt, Math.floor(maxBal)) : currentVal + amt;
+                        setWithdrawAmount(String(nextVal));
+                      }}
                       className="px-2 sm:px-2.5 py-1 rounded-lg bg-dark-card border border-gold-900/60 hover:border-gold-500 text-[10px] sm:text-[11px] font-mono text-gold-300 cursor-pointer"
                     >
                       +{num(amt.toLocaleString())} {t('currencySymbol')}
@@ -749,7 +765,7 @@ export default function DepositModal({ isOpen, onClose }) {
                   {user?.balance > 0 && (
                     <button
                       type="button"
-                      onClick={() => setWithdrawAmount(user.balance.toString())}
+                      onClick={() => setWithdrawAmount(String(Math.floor(Number(user.balance))))}
                       className="px-2 sm:px-2.5 py-1 rounded-lg bg-gold-950 border border-gold-600 hover:bg-gold-900 text-[10px] sm:text-[11px] font-bold text-gold-200 cursor-pointer"
                     >
                       {t('maxAll')}

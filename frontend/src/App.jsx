@@ -179,7 +179,7 @@ export default function App() {
       />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-24 md:pb-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-safe-nav lg:pb-8">
         
         {/* TAB 1: Betting View with Floating Capsule Game Selector */}
         {activeTab === 'betting' && (
@@ -276,7 +276,7 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation Bar: "4D Bet" "Results" "+" "Slips" "Profile" */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-dark-surface/95 backdrop-blur-xl border-t border-gold-700/60 px-3 py-2 flex items-center justify-around shadow-2xl">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-dark-surface/95 backdrop-blur-xl border-t border-gold-700/60 px-3 pt-2 safe-area-bottom flex items-center justify-around shadow-2xl">
         <button
           onClick={() => setActiveTab('betting')}
           className={`flex flex-col items-center py-1 px-2 rounded-lg text-xs font-bold transition-colors ${

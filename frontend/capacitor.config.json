@@ -4,7 +4,7 @@
   "webDir": "dist",
   "server": {
     "url": "https://sg4dmm.onrender.com",
-    "cleartext": true,
+    "cleartext": false,
     "androidScheme": "https"
   }
 }

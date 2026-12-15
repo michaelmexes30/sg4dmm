@@ -24,6 +24,7 @@ class User(Base):
     balance = Column(Float, default=0.0, nullable=False)
     is_active = Column(Boolean, default=True)
     is_suspended = Column(Boolean, default=False)
+    token_version = Column(Integer, default=0, nullable=False)
     is_verified = Column(Boolean, default=True) # Telegram Phone Verified
     is_simulated = Column(Boolean, default=False) # True for seed/marketing users
     avatar_url = Column(String(255), nullable=True) # Avatar URL / image

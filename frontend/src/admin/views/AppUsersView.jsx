@@ -15,7 +15,9 @@ import {
   DollarSign,
   AlertTriangle,
   Sparkles,
-  ShieldAlert
+  ShieldAlert,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
 
@@ -29,6 +31,9 @@ export default function AppUsersView({ onNotify }) {
   });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [total, setTotal] = useState(0);
 
   // Balance Adjustment Modal State
   const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
@@ -47,15 +52,21 @@ export default function AppUsersView({ onNotify }) {
   const [editSaving, setEditSaving] = useState(false);
 
   useEffect(() => {
-    loadAppUsers();
-  }, []);
+    const timer = setTimeout(() => {
+      loadAppUsers();
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [page, pageSize, search]);
 
   const loadAppUsers = async () => {
     try {
       setLoading(true);
-      const res = await apiClient.getAdminAppUsers();
+      const params = { page, limit: pageSize };
+      if (search.trim()) params.search = search.trim();
+      const res = await apiClient.getAdminAppUsers(params);
       const list = res.results || res.users || (Array.isArray(res) ? res : []);
       setUsers(list);
+      setTotal(res.total ?? list.length ?? 0);
       if (res.stats) {
         setStats(res.stats);
       }
@@ -151,16 +162,11 @@ export default function AppUsersView({ onNotify }) {
     }
   };
 
-  const filteredUsers = users.filter((u) => {
-    if (!search.trim()) return true;
-    const s = search.trim().toLowerCase();
-    return (
-      (u.phone && u.phone.includes(s)) ||
-      (u.nickname && u.nickname.toLowerCase().includes(s)) ||
-      (u.username && u.username.toLowerCase().includes(s)) ||
-      (u.full_name && u.full_name.toLowerCase().includes(s))
-    );
-  });
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const topBalanceUser = users.reduce((best, u) => {
+    if (!best || (Number(u.balance) || 0) > (Number(best.balance) || 0)) return u;
+    return best;
+  }, null);
 
   return (
     <div className="space-y-6">
@@ -228,21 +234,23 @@ export default function AppUsersView({ onNotify }) {
           </div>
         </div>
 
-        {/* Highest Bet VIP Player */}
+        {/* Highest Balance Player on Page */}
         <div className="bg-navy-900/90 border border-purple-500/30 rounded-2xl p-4 shadow-xl">
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs uppercase font-extrabold text-purple-400 tracking-wider">
-              Top Player (10,000 Bets)
+              Highest Balance (Page)
             </span>
             <Award className="w-4 h-4 text-purple-400" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-lg font-black font-mono text-white">
-              0943105959
+            <span className="text-lg font-black font-mono text-white truncate">
+              {topBalanceUser ? (topBalanceUser.phone || topBalanceUser.username) : 'No Players'}
             </span>
           </div>
-          <div className="mt-1 text-[11px] text-gold-300 font-mono font-bold">
-            Balance: Ks 1,542,200 (10,001 Bets placed)
+          <div className="mt-1 text-[11px] text-gold-300 font-mono font-bold truncate">
+            {topBalanceUser
+              ? `Balance: Ks ${Number(topBalanceUser.balance || 0).toLocaleString()} (${topBalanceUser.full_name || topBalanceUser.nickname || topBalanceUser.username})`
+              : 'No matching player records'}
           </div>
         </div>
       </div>
@@ -255,7 +263,7 @@ export default function AppUsersView({ onNotify }) {
               Registered App Players List
             </h3>
             <span className="text-xs text-gold-400 font-mono font-bold bg-navy-950 px-2 py-0.5 rounded border border-gold-500/20">
-              {filteredUsers.length} Players
+              {total} Players
             </span>
           </div>
 
@@ -265,7 +273,10 @@ export default function AppUsersView({ onNotify }) {
               type="text"
               placeholder="Search phone number or name..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               className="w-full bg-navy-950 border border-gold-500/20 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-gold-400 font-mono"
             />
           </div>
@@ -296,14 +307,14 @@ export default function AppUsersView({ onNotify }) {
                     Loading genuine mobile players...
                   </td>
                 </tr>
-              ) : filteredUsers.length === 0 ? (
+              ) : users.length === 0 ? (
                 <tr>
                   <td colSpan={11} className="py-12 text-center text-slate-500 font-mono">
                     No matching real players found.
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((u, idx) => (
+                users.map((u, idx) => (
                   <tr key={u.id} className="hover:bg-navy-800/40 transition-colors">
                     <td className="py-3 px-4 font-mono font-bold text-gold-400">
                       #{u.id}
@@ -340,8 +351,12 @@ export default function AppUsersView({ onNotify }) {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-gold-300 border border-amber-500/30">
-                        AGT8899 (30%)
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        u.has_commission
+                          ? 'bg-amber-500/20 text-gold-300 border-amber-500/30'
+                          : 'bg-slate-800 text-slate-400 border-slate-700'
+                      }`}>
+                        {u.has_commission ? 'Commission Active' : 'Direct / None'}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-center">
@@ -403,6 +418,52 @@ export default function AppUsersView({ onNotify }) {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Pagination Controls */}
+        <div className="p-4 border-t border-gold-500/20 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="text-slate-400 font-mono">
+            Showing <span className="text-white font-bold">{total === 0 ? 0 : (page - 1) * pageSize + 1}</span>–
+            <span className="text-white font-bold">{Math.min(page * pageSize, total)}</span> of{' '}
+            <span className="text-gold-400 font-bold">{total}</span> players
+          </div>
+
+          <div className="flex items-center gap-2">
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              className="bg-navy-950 border border-gold-500/20 rounded-lg px-2 py-1 text-xs text-slate-300 font-mono focus:outline-none focus:border-gold-400"
+            >
+              <option value={25}>25 / page</option>
+              <option value={50}>50 / page</option>
+              <option value={100}>100 / page</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1 || loading}
+              className="px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-750 disabled:opacity-40 text-slate-200 border border-gold-500/20 flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Prev</span>
+            </button>
+            <span className="font-mono text-slate-300 px-1.5">
+              {page} / {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages || loading}
+              className="px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-750 disabled:opacity-40 text-slate-200 border border-gold-500/20 flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 

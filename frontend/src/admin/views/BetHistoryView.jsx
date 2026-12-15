@@ -191,6 +191,18 @@ export default function BetHistoryView({ onNotify }) {
   // Quick Stats
   const pageStakes = bets.reduce((acc, b) => acc + (Number(b.stake_amount || b.amount) || 0), 0);
   const winCount = bets.filter(b => b.status === 'Won' || b.status === 'WIN').length;
+  const drawDatesOnPage = [...new Set(bets.map((b) => b.draw_date || b.game).filter(Boolean))];
+  const drawFocusLabel = gameDate.trim() || (drawDatesOnPage.length === 1 ? drawDatesOnPage[0] : drawDatesOnPage.length > 1 ? `${drawDatesOnPage.length} Draw Dates` : 'No Draw Data');
+  const bettorTotals = bets.reduce((acc, b) => {
+    const key = b.phone || b.user || b.nickname || 'Unknown';
+    if (!acc[key]) {
+      acc[key] = { label: key, name: b.nickname || b.nick_name || 'Player', stake: 0, count: 0 };
+    }
+    acc[key].stake += Number(b.stake_amount || b.amount) || 0;
+    acc[key].count += 1;
+    return acc;
+  }, {});
+  const topBettor = Object.values(bettorTotals).sort((a, b) => b.stake - a.stake)[0] || null;
 
   return (
     <div className="space-y-6">
@@ -223,8 +235,8 @@ export default function BetHistoryView({ onNotify }) {
         <div className="bg-navy-900/90 border border-gold-500/20 rounded-2xl p-4 shadow-xl flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Active Draw Focus</p>
-            <p className="text-lg font-bold text-white mt-1">Draw #3 (17 Oct)</p>
-            <p className="text-[10px] text-gold-400 mt-0.5">10,000 combinations loaded</p>
+            <p className="text-lg font-bold text-white mt-1">{drawFocusLabel}</p>
+            <p className="text-[10px] text-gold-400 mt-0.5">{winCount} winning slips on page</p>
           </div>
           <div className="w-12 h-12 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400">
             <Calendar className="w-6 h-6" />
@@ -233,9 +245,13 @@ export default function BetHistoryView({ onNotify }) {
 
         <div className="bg-navy-900/90 border border-gold-500/20 rounded-2xl p-4 shadow-xl flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Top Bettor Profile</p>
-            <p className="text-lg font-bold text-white font-mono mt-1">0943105959</p>
-            <p className="text-[10px] text-slate-400 mt-0.5">VIP Player (10,001 slips)</p>
+            <p className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Top Bettor (Page)</p>
+            <p className="text-lg font-bold text-white font-mono mt-1">
+              {topBettor ? topBettor.label : 'No Slips'}
+            </p>
+            <p className="text-[10px] text-slate-400 mt-0.5">
+              {topBettor ? `${topBettor.name} (${topBettor.count} slips · ${topBettor.stake.toLocaleString()} Ks)` : 'No bets on current page'}
+            </p>
           </div>
           <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
             <Award className="w-6 h-6" />
@@ -768,7 +784,7 @@ export default function BetHistoryView({ onNotify }) {
               <div className="flex justify-between py-1.5">
                 <span className="text-slate-400">Placed Timestamp:</span>
                 <span className="font-mono text-slate-300">
-                  {selectedSlip.created_at || '2026-10-15 00:00:00'}
+                  {selectedSlip.created_at || 'N/A'}
                 </span>
               </div>
             </div>
