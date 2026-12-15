@@ -19,8 +19,16 @@ logger = logging.getLogger("twod_service")
 logger.setLevel(logging.INFO)
 
 THAISTOCK2D_API_URL = "https://api.thaistock2d.com/live"
-TWODBOSS_API_URL = "https://luke.2dboss.com/api/luke/twod-result-live"
+THAISTOCK2D_HISTORY_URL = "https://api.thaistock2d.com/2d_result"
+SHWELUCKY_HOME_URL = "https://shwelucky.com/"
+SHWELUCKY_LIVE_URL = "https://shwelucky.com/en/2d/live/results"
+SHWELUCKY_LIVE_FALLBACK_URL = "https://shwelucky.com/en/2d/live/newapiupdate"
 SET_OFFICIAL_URL = "https://www.set.or.th/en/home"
+SHWELUCKY_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
 
 def fetch_live_twod_from_set_official() -> Optional[Dict[str, str]]:
     """
@@ -61,105 +69,211 @@ def fetch_live_twod_from_set_official() -> Optional[Dict[str, str]]:
         logger.warning(f"Error fetching from set.or.th: {e}")
     return None
 
-def _parse_2dboss_date(raw_date: Optional[str]) -> Optional[str]:
-    """Converts 'DD/MM/YYYY' (or 'YYYY-MM-DD') from 2DBoss API into 'YYYY-MM-DD'."""
-    if not raw_date:
-        return None
-    txt = str(raw_date).strip()
-    if re.match(r"^\d{4}-\d{2}-\d{2}$", txt):
-        return txt
-    m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", txt)
-    if m:
-        return f"{m.group(3)}-{m.group(2).zfill(2)}-{m.group(1).zfill(2)}"
-    return None
-
-
-def fetch_live_twod_from_2dboss(session_type: str = "evening", is_settlement: bool = False) -> Optional[Dict[str, Any]]:
+def _verify_set_digits(
+    twod: str,
+    set_index: Optional[str],
+    set_value: Optional[str],
+) -> Tuple[Optional[str], Optional[str]]:
     """
-    Primary official Myanmar 2D result source (2DBoss consensus feed).
-    Provides finalized 12:01 PM and 04:30 PM SET Index, Market Value, and official 2D result.
-    Strictly verifies date & finalization status when is_settlement=True.
+    Ensure SET Index decimal last digit matches twod[0] and SET Value integer last digit matches twod[1].
+    Drops mismatched display metadata while preserving the authoritative 2D winning number.
+    """
+    clean_twod = str(twod or "").strip().zfill(2)
+    if len(clean_twod) != 2 or not clean_twod.isdigit():
+        return None, None
+
+    valid_set: Optional[str] = None
+    if set_index:
+        s_txt = str(set_index).strip()
+        if "." in s_txt and s_txt.split(".")[-1][-1:] == clean_twod[0]:
+            valid_set = s_txt
+
+    valid_val: Optional[str] = None
+    if set_value:
+        v_txt = str(set_value).strip()
+        if "." in v_txt:
+            int_part = v_txt.split(".")[0].replace(",", "").strip()
+            if int_part and int_part[-1:] == clean_twod[1]:
+                valid_val = v_txt
+
+    return valid_set, valid_val
+
+
+def _enrich_set_metadata_for_draw(
+    draw_date: str,
+    session_type: str,
+    twod: str,
+) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Best-effort display metadata lookup (SET Index & SET Value) for a known 2D result.
+    Never blocks or alters the authoritative winning number.
+    """
+    set_idx: Optional[str] = None
+    set_val: Optional[str] = None
+    proxies = {"http": None, "https": None}
+    target_time = "12:01:00" if session_type == "morning" else "16:30:00"
+
+    try:
+        resp = requests.get(THAISTOCK2D_HISTORY_URL, proxies=proxies, timeout=5)
+        if resp.status_code == 200:
+            hist = resp.json() or []
+            for d_item in hist:
+                if d_item.get("date") == draw_date:
+                    for child in d_item.get("child", []):
+                        if child.get("time") == target_time:
+                            set_idx, set_val = _verify_set_digits(
+                                twod, child.get("set"), child.get("value")
+                            )
+                            break
+                    break
+    except Exception as e:
+        logger.debug(f"Metadata lookup from ThaiStock2D skipped for {draw_date} {session_type}: {e}")
+
+    if (set_idx is None or set_val is None) and draw_date == now_mmt().strftime("%Y-%m-%d"):
+        try:
+            resp = requests.get(SHWELUCKY_LIVE_URL, headers=SHWELUCKY_HEADERS, proxies=proxies, timeout=5)
+            if resp.status_code == 200:
+                payload = resp.json() or {}
+                live_set, live_val = _verify_set_digits(twod, payload.get("set"), payload.get("val"))
+                if set_idx is None:
+                    set_idx = live_set
+                if set_val is None:
+                    set_val = live_val
+        except Exception as e:
+            logger.debug(f"Live metadata lookup from ShweLucky skipped for {draw_date} {session_type}: {e}")
+
+    return set_idx, set_val
+
+
+def fetch_twod_history_from_shwelucky() -> Optional[Dict[str, Dict[str, str]]]:
+    """
+    Scrapes official 2D results history table from https://shwelucky.com/.
+    Returns mapping { 'YYYY-MM-DD': {'morning': 'XX', 'evening': 'YY'} }, or None if unreachable/invalid.
     """
     try:
+        from bs4 import BeautifulSoup
         proxies = {"http": None, "https": None}
-        resp = requests.get(TWODBOSS_API_URL, proxies=proxies, timeout=8)
+        resp = requests.get(SHWELUCKY_HOME_URL, headers=SHWELUCKY_HEADERS, proxies=proxies, timeout=10)
         if resp.status_code != 200:
-            return None
-        payload = resp.json() or {}
-        data = payload.get("data") or {}
-        if not data:
+            logger.warning(f"ShweLucky returned HTTP {resp.status_code}")
             return None
 
-        if int(data.get("is_close_day") or 0) == 1:
-            logger.info("Thai Stock Exchange is closed today (2DBoss is_close_day=1).")
-            return {
-                "holiday": True,
-                "holiday_name": "Thai Market Holiday",
-                "source": "2DBoss API (Holiday)"
-            }
+        soup = BeautifulSoup(resp.text, "html.parser")
+        table = soup.find("table", class_="frontend_history")
+        if table is None:
+            for tbl in soup.find_all("table"):
+                if any("2D Results History" in th.get_text(" ", strip=True) for th in tbl.find_all("th")):
+                    table = tbl
+                    break
 
-        curr = now_mmt()
-        today_str = curr.strftime("%Y-%m-%d")
-        api_date_str = _parse_2dboss_date(data.get("date"))
+        if table is None:
+            logger.warning("ShweLucky 2D Results History table not found.")
+            return None
 
-        if session_type == "morning":
-            raw_res = data.get("result_1200")
-            set_idx = str(data.get("set_1200") or "").strip()
-            val = str(data.get("val_1200") or "").strip()
-            status_flag = str(data.get("status_1200") or "").strip().lower()
-            time_str = str(data.get("time_1200") or "").strip()
-            past_cutoff = curr.hour > 12 or (curr.hour == 12 and curr.minute >= 2)
-        else:
-            raw_res = data.get("result_430")
-            set_idx = str(data.get("set_430") or "").strip()
-            val = str(data.get("val_430") or "").strip()
-            status_flag = str(data.get("status_430") or "").strip().lower()
-            time_str = str(data.get("time_430") or "").strip()
-            past_cutoff = curr.hour > 16 or (curr.hour == 16 and curr.minute >= 32)
+        history: Dict[str, Dict[str, str]] = {}
+        in_2d_section = False
 
-        twod_str = ""
-        if raw_res is not None and str(raw_res).strip() not in ("", "--", "None"):
-            twod_str = str(raw_res).strip().zfill(2)
+        for tr in table.find_all("tr"):
+            ths = tr.find_all("th")
+            if ths:
+                header_text = " ".join(th.get_text(" ", strip=True) for th in ths)
+                if "2D Results History" in header_text:
+                    in_2d_section = True
+                    continue
+                if in_2d_section:
+                    break
+                continue
 
-        is_same_day = (api_date_str == today_str)
-        is_valid_nums = (
-            bool(twod_str)
-            and twod_str.isdigit()
-            and len(twod_str) == 2
-            and set_idx not in ("", "--", "0.00")
-            and val not in ("", "--", "0.00")
-        )
-        is_finalized = (
-            is_same_day
-            and (time_str.startswith(today_str) or status_flag == "backend")
-            and is_valid_nums
-            and (not is_settlement or status_flag == "backend" or past_cutoff)
-        )
+            if not in_2d_section:
+                continue
 
-        if is_finalized:
-            return {
-                "twod": twod_str,
-                "set_index": set_idx,
-                "set_value": val,
-                "source": "2DBoss API (Official)"
-            }
+            tds = tr.find_all("td")
+            if len(tds) < 2:
+                continue
 
-        if is_settlement:
-            return {"unfinalized": True, "source": "2DBoss API (Unfinalized)"}
+            date_text = tds[0].get_text(" ", strip=True)
+            m_date = re.search(r"(\d{2})-(\d{2})-(\d{4})", date_text)
+            if not m_date:
+                continue
+            iso_date = f"{m_date.group(3)}-{m_date.group(2)}-{m_date.group(1)}"
 
-        # Live monitoring fallback when session not yet finalized
-        live_twod = str(data.get("live") or "").strip().zfill(2)
-        live_set = str(data.get("live_set") or "").strip()
-        live_val = str(data.get("live_val") or "").strip()
-        if live_twod.isdigit() and len(live_twod) == 2 and live_set not in ("", "--", "0.00"):
-            return {
-                "twod": live_twod,
-                "set_index": live_set,
-                "set_value": live_val,
-                "source": "2DBoss API (Live)"
-            }
+            day_results: Dict[str, str] = {}
+            for td in tds[1:]:
+                title_attr = str(td.get("title") or "").strip().upper()
+                cell_text = td.get_text(" ", strip=True)
+                cell_upper = cell_text.upper()
+
+                session_key: Optional[str] = None
+                if title_attr == "M" or "(AM)" in cell_upper:
+                    session_key = "morning"
+                elif title_attr == "E" or "(PM)" in cell_upper:
+                    session_key = "evening"
+
+                if not session_key:
+                    continue
+
+                m_num = re.search(r"\b(\d{2})\b", cell_text)
+                if m_num:
+                    twod = m_num.group(1)
+                    if twod.isdigit() and len(twod) == 2:
+                        day_results[session_key] = twod
+
+            if day_results:
+                history[iso_date] = day_results
+
+        return history if history else None
     except Exception as e:
-        logger.warning(f"Error fetching from 2DBoss API: {e}")
+        logger.warning(f"Error fetching 2D history from ShweLucky: {e}")
+        return None
+
+
+def fetch_live_twod_from_shwelucky(session_type: str = "evening", is_settlement: bool = False) -> Optional[Dict[str, Any]]:
+    """
+    Primary official Myanmar 2D result source (ShweLucky).
+    Uses the official '2D Results History' table on https://shwelucky.com/ for finalized draws,
+    and falls back to live JSON endpoints only when is_settlement=False.
+    """
+    history = fetch_twod_history_from_shwelucky()
+    today_str = now_mmt().strftime("%Y-%m-%d")
+
+    if history is not None:
+        day_entry = history.get(today_str, {})
+        if session_type in day_entry:
+            twod = day_entry[session_type]
+            set_idx, set_val = _enrich_set_metadata_for_draw(today_str, session_type, twod)
+            return {
+                "twod": twod,
+                "set_index": set_idx,
+                "set_value": set_val,
+                "source": "ShweLucky (Official)",
+            }
+        if is_settlement:
+            return {"unfinalized": True, "source": "ShweLucky (Unfinalized)"}
+
+    if is_settlement:
+        return None
+
+    proxies = {"http": None, "https": None}
+    for ep in (SHWELUCKY_LIVE_URL, SHWELUCKY_LIVE_FALLBACK_URL):
+        try:
+            resp = requests.get(ep, headers=SHWELUCKY_HEADERS, proxies=proxies, timeout=8)
+            if resp.status_code != 200:
+                continue
+            payload = resp.json() or {}
+            raw_num = payload.get("result") if payload.get("result") is not None else payload.get("no")
+            twod = str(raw_num or "").strip().zfill(2)
+            set_idx = str(payload.get("set") or "").strip() or None
+            val = str(payload.get("val") or "").strip() or None
+            if twod.isdigit() and len(twod) == 2 and (set_idx not in ("0.00", "--", None)):
+                return {
+                    "twod": twod,
+                    "set_index": set_idx,
+                    "set_value": val,
+                    "source": "ShweLucky (Live)",
+                }
+        except Exception as e:
+            logger.warning(f"Error fetching ShweLucky live endpoint ({ep}): {e}")
+
     return None
 
 
@@ -238,21 +352,18 @@ def fetch_live_twod_from_api(session_type: str = "evening", is_settlement: bool 
 def get_live_twod_result(session_type: str = "morning", is_settlement: bool = False) -> Optional[Dict[str, str]]:
     """
     Multi-source resolver for Myanmar 2D result:
-    1. Primary: 2DBoss official Myanmar 2D API (consensus SET value + result).
-    2. Fallback: ThaiStock2D API (only if 2DBoss is unreachable).
-    3. Final fallback: set.or.th official HTML (only if both APIs are unreachable & after market close).
+    1. Primary: ShweLucky official 2D results history / live feed (https://shwelucky.com/).
+    2. Fallback: ThaiStock2D API (only if ShweLucky is completely unreachable).
+    3. Final fallback: set.or.th official HTML (only if both sources are unreachable & after market close).
     Never falls back to set.or.th on Thai market holidays or while closing tick is unfinalized.
     """
-    boss_res = fetch_live_twod_from_2dboss(session_type, is_settlement=is_settlement)
-    if boss_res:
-        if boss_res.get("holiday"):
-            logger.info(f"Skipping 2D result fetch due to Thai holiday (2DBoss): {boss_res.get('holiday_name')}")
+    shwe_res = fetch_live_twod_from_shwelucky(session_type, is_settlement=is_settlement)
+    if shwe_res:
+        if shwe_res.get("unfinalized"):
+            logger.info(f"2D {session_type} result not published yet on ShweLucky; waiting.")
             return None
-        if boss_res.get("unfinalized"):
-            logger.info(f"2D {session_type} closing tick not finalized yet on 2DBoss API; waiting.")
-            return None
-        if boss_res.get("twod") and len(boss_res["twod"]) == 2:
-            return boss_res
+        if shwe_res.get("twod") and len(shwe_res["twod"]) == 2:
+            return shwe_res
 
     api_res = fetch_live_twod_from_api(session_type, is_settlement=is_settlement)
     if api_res:
@@ -525,21 +636,41 @@ def poll_and_settle_2d_job():
             TwoDDraw.status.in_(["OPEN", "CLOSED"])
         ).all()
         if overdue_draws:
-            try:
-                resp = requests.get("https://api.thaistock2d.com/2d_result", timeout=8)
-                if resp.status_code == 200:
-                    hist_data = resp.json()
-                    for od in overdue_draws:
-                        for d_item in hist_data:
-                            if d_item.get("date") == od.draw_date:
-                                target_t = "12:01:00" if od.session == "morning" else "16:30:00"
-                                for c in d_item.get("child", []):
-                                    tw = str(c.get("twod", "")).strip()
-                                    if c.get("time") == target_t and tw not in ["--", ""] and tw.isdigit():
-                                        settle_twod_draw_internal(db, od, tw, c.get("set"), c.get("value"))
-                                        break
-            except Exception as e:
-                logger.warning(f"Failed to auto-settle overdue 2D draws: {e}")
+            shwe_hist = fetch_twod_history_from_shwelucky()
+            fallback_overdue = []
+            if shwe_hist:
+                min_d, max_d = min(shwe_hist.keys()), max(shwe_hist.keys())
+                for od in overdue_draws:
+                    day_map = shwe_hist.get(od.draw_date, {})
+                    if od.session in day_map:
+                        tw = day_map[od.session]
+                        set_idx, set_val = _enrich_set_metadata_for_draw(od.draw_date, od.session, tw)
+                        settle_twod_draw_internal(db, od, tw, set_idx, set_val)
+                    elif min_d <= od.draw_date <= max_d:
+                        logger.info(
+                            f"Skipping overdue 2D draw #{od.id} ({od.draw_date} {od.session}): omitted in ShweLucky history window (likely holiday)."
+                        )
+                    else:
+                        fallback_overdue.append(od)
+            else:
+                fallback_overdue = overdue_draws
+
+            if fallback_overdue:
+                try:
+                    resp = requests.get(THAISTOCK2D_HISTORY_URL, timeout=8)
+                    if resp.status_code == 200:
+                        hist_data = resp.json()
+                        for od in fallback_overdue:
+                            for d_item in hist_data:
+                                if d_item.get("date") == od.draw_date:
+                                    target_t = "12:01:00" if od.session == "morning" else "16:30:00"
+                                    for c in d_item.get("child", []):
+                                        tw = str(c.get("twod", "")).strip()
+                                        if c.get("time") == target_t and tw not in ["--", ""] and tw.isdigit():
+                                            settle_twod_draw_internal(db, od, tw, c.get("set"), c.get("value"))
+                                            break
+                except Exception as e:
+                    logger.warning(f"Failed to auto-settle overdue 2D draws: {e}")
 
     except Exception as e:
         logger.error(f"Error in poll_and_settle_2d_job: {e}", exc_info=True)
