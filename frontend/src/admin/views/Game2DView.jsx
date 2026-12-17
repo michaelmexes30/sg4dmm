@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Sparkles, 
   Search, 
@@ -109,7 +109,15 @@ export default function Game2DView({ onNotify, mode = 'live' }) {
     }
   };
 
+  const lastModeRef = useRef(mode);
   useEffect(() => {
+    if (lastModeRef.current !== mode) {
+      lastModeRef.current = mode;
+      if (selectedDrawId !== null) {
+        setSelectedDrawId(null);
+        return;
+      }
+    }
     loadGameData(selectedDrawId);
   }, [mode, selectedDrawId]);
 
@@ -118,7 +126,7 @@ export default function Game2DView({ onNotify, mode = 'live' }) {
       setLoading(true);
       const res = await apiClient.getAdmin2DGame(drawId, mode);
       setGameData(res);
-      if (!selectedDrawId && res?.selected_draw?.id) {
+      if (drawId == null && res?.selected_draw?.id) {
         setSelectedDrawId(res.selected_draw.id);
       }
     } catch (err) {

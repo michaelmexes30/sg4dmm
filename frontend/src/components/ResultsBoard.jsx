@@ -27,10 +27,12 @@ export default function ResultsBoard() {
   const [loading3D, setLoading3D] = useState(false);
 
   useEffect(() => {
-    if (activeGameResult === '2D' && results2D.length === 0) {
+    if (activeGameResult === '2D') {
       load2DResults();
-    } else if (activeGameResult === '3D' && results3D.length === 0) {
+    } else if (activeGameResult === '3D') {
       load3DResults();
+    } else if (activeGameResult === '4D' && draws.length > 0) {
+      loadDraws();
     }
   }, [activeGameResult]);
 
@@ -497,7 +499,7 @@ export default function ResultsBoard() {
 
           {/* 2 Grand Featured 2D Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {loading2D ? (
+            {loading2D && results2D.length === 0 ? (
               <div className="col-span-full py-12 text-center text-emerald-400 font-mono">
                 <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
                 2D Results Loading...
@@ -707,7 +709,7 @@ export default function ResultsBoard() {
 
           {/* 2 Grand Featured 3D Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {loading3D ? (
+            {loading3D && results3D.length === 0 ? (
               <div className="col-span-full py-12 text-center text-purple-400 font-mono">
                 <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
                 3D Results Loading...
