@@ -180,6 +180,10 @@ export const apiClient = {
     return this.request('/lottery/2d/active-draw');
   },
 
+  get2DLive() {
+    return this.request('/lottery/2d/live');
+  },
+
   get2DResults(limit = 20) {
     return this.request(`/lottery/2d/results?limit=${limit}`);
   },

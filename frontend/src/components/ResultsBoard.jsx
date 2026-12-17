@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Award, Calendar, Trophy, Sparkles, RefreshCw, Layers, 
   Globe, CheckCircle2, Users, Coins, Flame, AlertCircle, ChevronRight, Crown,
@@ -25,6 +25,9 @@ export default function ResultsBoard() {
   const [search3D, setSearch3D] = useState('');
   const [loading2D, setLoading2D] = useState(false);
   const [loading3D, setLoading3D] = useState(false);
+  const [live2D, setLive2D] = useState(null);
+  const [live2DTickPulse, setLive2DTickPulse] = useState(false);
+  const prevLiveKeyRef = useRef(null);
 
   useEffect(() => {
     if (activeGameResult === '2D') {
@@ -35,6 +38,102 @@ export default function ResultsBoard() {
       loadDraws();
     }
   }, [activeGameResult]);
+
+  useEffect(() => {
+    if (activeGameResult !== '2D') return;
+    let isMounted = true;
+    let pulseTimer = null;
+
+    const fetchLiveTick = async () => {
+      try {
+        const res = await apiClient.get2DLive();
+        if (!isMounted || !res) return;
+        const nextKey = `${res.twod || '--'}|${res.set_index || ''}|${res.set_value || ''}`;
+        if (prevLiveKeyRef.current !== null && prevLiveKeyRef.current !== nextKey) {
+          setLive2DTickPulse(true);
+          if (pulseTimer) clearTimeout(pulseTimer);
+          pulseTimer = setTimeout(() => {
+            if (isMounted) setLive2DTickPulse(false);
+          }, 450);
+        }
+        prevLiveKeyRef.current = nextKey;
+        setLive2D(res);
+      } catch (err) {
+        console.debug('2D live ticker poll note:', err?.message || err);
+      }
+    };
+
+    fetchLiveTick();
+
+    const intervalId = setInterval(() => {
+      if (!document.hidden) {
+        fetchLiveTick();
+      }
+    }, 4000);
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        fetchLiveTick();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      isMounted = false;
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (pulseTimer) clearTimeout(pulseTimer);
+    };
+  }, [activeGameResult]);
+
+  const renderHighlightedSet = (rawSet) => {
+    if (!rawSet) return '-';
+    const s = String(rawSet).trim();
+    const dotIdx = s.lastIndexOf('.');
+    if (dotIdx === -1 || dotIdx === s.length - 1) return formatDigits(s);
+    const prefix = s.slice(0, s.length - 1);
+    const targetDigit = s.slice(s.length - 1);
+    return (
+      <>
+        <span>{formatDigits(prefix)}</span>
+        <span className="text-amber-300 font-black underline decoration-amber-400/70 underline-offset-4">
+          {formatDigits(targetDigit)}
+        </span>
+      </>
+    );
+  };
+
+  const renderHighlightedVal = (rawVal) => {
+    if (!rawVal) return '-';
+    const s = String(rawVal).trim();
+    const dotIdx = s.indexOf('.');
+    if (dotIdx <= 0) return formatDigits(s);
+    const intPart = s.slice(0, dotIdx);
+    const decPart = s.slice(dotIdx);
+    const prefix = intPart.slice(0, -1);
+    const targetDigit = intPart.slice(-1);
+    return (
+      <>
+        <span>{formatDigits(prefix)}</span>
+        <span className="text-amber-300 font-black underline decoration-amber-400/70 underline-offset-4">
+          {formatDigits(targetDigit)}
+        </span>
+        <span>{formatDigits(decPart)}</span>
+      </>
+    );
+  };
+
+  const latest2DFallback = results2D[0] || null;
+  const liveDisplayTwod = live2D?.twod ?? latest2DFallback?.winning_number ?? '--';
+  const liveDisplaySet = live2D?.set_index ?? latest2DFallback?.set_index ?? null;
+  const liveDisplayVal = live2D?.set_value ?? latest2DFallback?.set_value ?? null;
+  const is2DLiveActive = Boolean(live2D?.is_live);
+  const marketPhase = live2D?.market_phase || 'CLOSED';
+  const livePhaseLabel = is2DLiveActive
+    ? (lang === 'mm' ? 'တိုက်ရိုက်ဖွင့်နေသည်' : 'LIVE')
+    : marketPhase === 'LUNCH_BREAK'
+    ? (lang === 'mm' ? 'နေ့လယ် နားချိန်' : 'LUNCH BREAK')
+    : (lang === 'mm' ? 'ဈေးကွက် ပိတ်ချိန်' : 'MARKET CLOSED');
 
   const load2DResults = async () => {
     try {
@@ -437,6 +536,123 @@ export default function ResultsBoard() {
               </div>
             </div>
           )}
+
+          {/* Live 2D Real-Time Ticker Card */}
+          <div className="rounded-3xl bg-gradient-to-br from-[#062b1f] via-[#071c15] to-dark-card border-2 border-emerald-500/50 shadow-xl shadow-emerald-950/50 p-5 sm:p-6 relative overflow-hidden">
+            <div className="pointer-events-none absolute -top-16 -right-16 w-48 h-48 rounded-full bg-emerald-500/10 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-16 -left-16 w-44 h-44 rounded-full bg-amber-400/10 blur-3xl" />
+
+            {/* Card Header */}
+            <div className="relative flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-emerald-800/40">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
+                  {lang === 'mm' ? '2D တိုက်ရိုက် ထွက်ဂဏန်း' : '2D Live Result'}
+                </h3>
+                {/* Pulsing Target Indicator */}
+                <span className="relative flex h-3.5 w-3.5 shrink-0" aria-hidden="true">
+                  {is2DLiveActive && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                  )}
+                  <span
+                    className={`relative inline-flex rounded-full h-3.5 w-3.5 border-2 ${
+                      is2DLiveActive
+                        ? 'bg-rose-500 border-rose-200 shadow-[0_0_10px_rgba(244,63,94,0.85)]'
+                        : marketPhase === 'LUNCH_BREAK'
+                        ? 'bg-amber-400 border-amber-200'
+                        : 'bg-slate-500 border-slate-300'
+                    }`}
+                  />
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                    is2DLiveActive
+                      ? 'bg-rose-500/20 text-rose-300 border-rose-400/60 shadow-sm shadow-rose-950/60'
+                      : marketPhase === 'LUNCH_BREAK'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+                      : 'bg-slate-800/80 text-slate-300 border-slate-600/60'
+                  }`}
+                >
+                  {livePhaseLabel}
+                </span>
+              </div>
+
+              <div className="text-[11px] font-mono text-emerald-300/85 bg-dark-bg/70 px-2.5 py-1 rounded-lg border border-emerald-700/40">
+                {lang === 'mm' ? 'အချိန်:' : 'Updated:'}{' '}
+                <span className="text-emerald-100 font-semibold">
+                  {formatDigits(live2D?.updated_at_mmt || '--')}
+                </span>
+              </div>
+            </div>
+
+            {/* Live SET / VAL + Result Body */}
+            <div className="relative grid grid-cols-1 sm:grid-cols-12 gap-4 items-center pt-4">
+              <div className="sm:col-span-7 grid grid-cols-2 gap-3">
+                <div className="bg-dark-bg/85 border border-emerald-500/30 rounded-2xl px-4 py-3 shadow-inner">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400/80 block mb-1">
+                    SET
+                  </span>
+                  <div className="text-lg sm:text-xl md:text-2xl font-mono font-extrabold text-white tracking-wide break-all">
+                    {renderHighlightedSet(liveDisplaySet)}
+                  </div>
+                </div>
+
+                <div className="bg-dark-bg/85 border border-emerald-500/30 rounded-2xl px-4 py-3 shadow-inner">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400/80 block mb-1">
+                    VAL
+                  </span>
+                  <div className="text-lg sm:text-xl md:text-2xl font-mono font-extrabold text-white tracking-wide break-all">
+                    {renderHighlightedVal(liveDisplayVal)}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className={`sm:col-span-5 bg-gradient-to-br from-emerald-950/90 via-[#062419] to-dark-bg border rounded-2xl px-5 py-3 flex items-center justify-between sm:justify-center gap-4 transition-all duration-300 ${
+                  live2DTickPulse
+                    ? 'border-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.35)] scale-[1.02]'
+                    : 'border-emerald-400/50 shadow-lg shadow-emerald-950/60'
+                }`}
+              >
+                <div className="text-left">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-300/90 block">
+                    {lang === 'mm' ? 'ထွက်ဂဏန်း' : 'Result'}
+                  </span>
+                  <span className="text-[10px] font-mono text-emerald-400/75 block mt-0.5">
+                    {is2DLiveActive
+                      ? (lang === 'mm' ? 'တိုက်ရိုက် SET ဒေတာ' : 'Live SET Feed')
+                      : (lang === 'mm' ? 'နောက်ဆုံးထွက်ဂဏန်း' : 'Latest Official')}
+                  </span>
+                </div>
+                <div
+                  className={`text-5xl sm:text-6xl prize-num-display tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-emerald-300 to-teal-400 transition-transform duration-300 ${
+                    live2DTickPulse ? 'scale-105 brightness-125' : ''
+                  }`}
+                >
+                  {formatDigits(liveDisplayTwod)}
+                </div>
+              </div>
+            </div>
+
+            {/* Today Sessions Mini-Bar */}
+            <div className="relative mt-4 pt-3 border-t border-emerald-800/40 grid grid-cols-2 gap-2.5 text-xs">
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-dark-bg/70 border border-emerald-800/50">
+                <span className="text-emerald-300/85 font-bold">
+                  {lang === 'mm' ? 'မနက် ၁၂:၀၁' : '12:01 PM'}
+                </span>
+                <span className="font-mono font-black text-sm text-amber-300">
+                  {formatDigits(live2D?.today_morning?.winning_number || '--')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-dark-bg/70 border border-emerald-800/50">
+                <span className="text-emerald-300/85 font-bold">
+                  {lang === 'mm' ? 'ညနေ ၀၄:၃၀' : '04:30 PM'}
+                </span>
+                <span className="font-mono font-black text-sm text-amber-300">
+                  {formatDigits(live2D?.today_evening?.winning_number || '--')}
+                </span>
+              </div>
+            </div>
+          </div>
 
           {/* 2D Header Banner with Draw History Dropdown + Search */}
           <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-[#062419] to-dark-bg border border-emerald-500/40 p-5 sm:p-6 shadow-xl shadow-emerald-950/40 space-y-4">

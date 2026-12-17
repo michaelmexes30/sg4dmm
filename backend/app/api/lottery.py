@@ -399,6 +399,12 @@ def get_2d_active_draw(db: Session = Depends(get_db)):
         "active_session": active_session
     }
 
+@router.get("/2d/live")
+def get_2d_live_ticker(db: Session = Depends(get_db)):
+    """Returns cached (3s TTL) real-time 2D SET Index, Market Value, and live 2D number."""
+    from app.core.twod_service import get_live_2d_ticker_snapshot
+    return get_live_2d_ticker_snapshot(db)
+
 @router.get("/2d/results")
 def get_2d_results(limit: int = 20, db: Session = Depends(get_db)):
     """Returns settled Thai 2D results from Thai Stock Exchange (SET) with winners showcase."""

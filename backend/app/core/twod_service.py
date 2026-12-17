@@ -1,6 +1,8 @@
 import re
+import time
 import json
 import logging
+import threading
 import requests
 from datetime import datetime, timedelta
 from typing import Optional, Tuple, Dict, Any
@@ -28,7 +30,36 @@ SHWELUCKY_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
+    "Referer": "https://shwelucky.com/",
 }
+
+_SHWELUCKY_SESSION = requests.Session()
+_SHWELUCKY_SESSION.headers.update(SHWELUCKY_HEADERS)
+_SHWELUCKY_SESSION_LOCK = threading.Lock()
+_LIVE_TICKER_LOCK = threading.Lock()
+_LIVE_TICKER_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
+
+
+def _shwelucky_get_json(url: str, timeout: int = 6) -> Optional[Dict[str, Any]]:
+    """Fetch JSON from a ShweLucky live endpoint with Referer, AJAX headers, and 403 cookie priming."""
+    req_headers = {
+        "Referer": SHWELUCKY_HOME_URL,
+        "X-Requested-With": "XMLHttpRequest",
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+    }
+    proxies = {"http": None, "https": None}
+    with _SHWELUCKY_SESSION_LOCK:
+        try:
+            resp = _SHWELUCKY_SESSION.get(url, headers=req_headers, proxies=proxies, timeout=timeout)
+            if resp.status_code == 403:
+                _SHWELUCKY_SESSION.get(SHWELUCKY_HOME_URL, proxies=proxies, timeout=timeout)
+                resp = _SHWELUCKY_SESSION.get(url, headers=req_headers, proxies=proxies, timeout=timeout)
+            if resp.status_code == 200:
+                payload = resp.json()
+                return payload if isinstance(payload, dict) else None
+        except Exception as e:
+            logger.debug(f"ShweLucky JSON fetch note ({url}): {e}")
+    return None
 
 def _parse_set_official_market_date(page_text: str):
     """Extracts the trading/market date displayed on set.or.th/en/home if present."""
@@ -182,9 +213,8 @@ def _enrich_set_metadata_for_draw(
 
     if (set_idx is None or set_val is None) and draw_date == now_mmt().strftime("%Y-%m-%d"):
         try:
-            resp = requests.get(SHWELUCKY_LIVE_URL, headers=SHWELUCKY_HEADERS, proxies=proxies, timeout=5)
-            if resp.status_code == 200:
-                payload = resp.json() or {}
+            payload = _shwelucky_get_json(SHWELUCKY_LIVE_URL, timeout=5)
+            if payload:
                 live_set, live_val = _verify_set_digits(twod, payload.get("set"), payload.get("val"))
                 if set_idx is None:
                     set_idx = live_set
@@ -304,13 +334,11 @@ def fetch_live_twod_from_shwelucky(session_type: str = "evening", is_settlement:
     if is_settlement:
         return None
 
-    proxies = {"http": None, "https": None}
     for ep in (SHWELUCKY_LIVE_URL, SHWELUCKY_LIVE_FALLBACK_URL):
         try:
-            resp = requests.get(ep, headers=SHWELUCKY_HEADERS, proxies=proxies, timeout=8)
-            if resp.status_code != 200:
+            payload = _shwelucky_get_json(ep, timeout=6)
+            if not payload:
                 continue
-            payload = resp.json() or {}
             raw_num = payload.get("result") if payload.get("result") is not None else payload.get("no")
             twod = str(raw_num or "").strip().zfill(2)
             set_idx = str(payload.get("set") or "").strip() or None
@@ -727,3 +755,144 @@ def poll_and_settle_2d_job():
         logger.error(f"Error in poll_and_settle_2d_job: {e}", exc_info=True)
     finally:
         db.close()
+
+
+def _parse_valid_live_tick(raw_num: Any, raw_set: Any, raw_val: Any) -> Optional[Tuple[str, str, Optional[str]]]:
+    """Validate live 2D number and SET Index/Value strings."""
+    if raw_num is None:
+        return None
+    raw_num_str = str(raw_num).strip()
+    if not raw_num_str or raw_num_str in ("--", "-", "null", "None"):
+        return None
+    clean_num = raw_num_str.zfill(2)
+    if not clean_num.isdigit() or len(clean_num) != 2:
+        return None
+
+    set_str = str(raw_set or "").strip()
+    if not set_str or set_str in ("0.00", "--", "-", "null", "None"):
+        return None
+
+    val_str = str(raw_val or "").strip()
+    if not val_str or val_str in ("0.00", "--", "-", "null", "None"):
+        val_str = None
+
+    return clean_num, set_str, val_str
+
+
+def get_live_2d_ticker_snapshot(db: Session) -> Dict[str, Any]:
+    """
+    Returns a 3-second cached real-time 2D ticker snapshot (SET Index, Market Value, Live 2D)
+    from ShweLucky Live, with ThaiStock2D Live fallback and always-on latest settled TwoDDraw fallback.
+    """
+    now_mono = time.monotonic()
+    with _LIVE_TICKER_LOCK:
+        cached_data = _LIVE_TICKER_CACHE.get("data")
+        if cached_data is not None and (now_mono - _LIVE_TICKER_CACHE.get("ts", 0.0)) < 3.0:
+            return cached_data
+
+    curr = now_mmt()
+    today_str = curr.strftime("%Y-%m-%d")
+    hhmm = curr.hour * 100 + curr.minute
+    is_weekday = curr.weekday() < 5
+    market_open = is_weekday and ((930 <= hhmm <= 1205) or (1400 <= hhmm <= 1635))
+    if not is_weekday:
+        base_phase = "CLOSED"
+    elif market_open:
+        base_phase = "LIVE"
+    elif 1205 < hhmm < 1400:
+        base_phase = "LUNCH_BREAK"
+    else:
+        base_phase = "CLOSED"
+
+    twod_val: Optional[str] = None
+    set_idx_val: Optional[str] = None
+    set_val_val: Optional[str] = None
+    source_label = "Latest Official"
+    has_live_feed = False
+
+    # 1. Primary: ShweLucky live JSON endpoints
+    for ep in (SHWELUCKY_LIVE_URL, SHWELUCKY_LIVE_FALLBACK_URL):
+        payload = _shwelucky_get_json(ep, timeout=5)
+        if not payload:
+            continue
+        raw_num = payload.get("result") if payload.get("result") is not None else payload.get("no")
+        parsed = _parse_valid_live_tick(raw_num, payload.get("set"), payload.get("val"))
+        if parsed:
+            twod_val, set_idx_val, set_val_val = parsed
+            source_label = "ShweLucky Live"
+            has_live_feed = True
+            break
+
+    # 2. Secondary: ThaiStock2D live API
+    if not has_live_feed:
+        try:
+            resp = requests.get(
+                THAISTOCK2D_API_URL,
+                headers={"User-Agent": SHWELUCKY_HEADERS["User-Agent"]},
+                proxies={"http": None, "https": None},
+                timeout=5,
+            )
+            if resp.status_code == 200:
+                ts_data = resp.json() or {}
+                live_obj = ts_data.get("live") or {}
+                parsed = _parse_valid_live_tick(live_obj.get("twod"), live_obj.get("set"), live_obj.get("value"))
+                if parsed:
+                    twod_val, set_idx_val, set_val_val = parsed
+                    source_label = "ThaiStock2D Live"
+                    has_live_feed = True
+        except Exception as e:
+            logger.debug(f"ThaiStock2D live ticker fallback note: {e}")
+
+    # 3. DB context: Today's morning/evening draws + latest settled fallback
+    today_draws = (
+        db.query(TwoDDraw)
+        .filter(TwoDDraw.draw_date == today_str)
+        .all()
+    )
+    today_morning = next((d for d in today_draws if d.session == "morning"), None)
+    today_evening = next((d for d in today_draws if d.session == "evening"), None)
+
+    if not has_live_feed:
+        latest_settled = (
+            db.query(TwoDDraw)
+            .filter(TwoDDraw.status == "SETTLED", TwoDDraw.winning_number.isnot(None))
+            .order_by(TwoDDraw.draw_date.desc(), TwoDDraw.id.desc())
+            .first()
+        )
+        if latest_settled:
+            twod_val = str(latest_settled.winning_number).strip().zfill(2)
+            set_idx_val = latest_settled.set_index
+            set_val_val = latest_settled.set_value
+            source_label = "Latest Official"
+
+    is_live = bool(has_live_feed and market_open)
+    market_phase = "LIVE" if is_live else base_phase
+
+    def _serialize_session(d: Optional[TwoDDraw]) -> Optional[Dict[str, Any]]:
+        if not d:
+            return None
+        return {
+            "winning_number": d.winning_number,
+            "set_index": d.set_index,
+            "set_value": d.set_value,
+            "status": d.status,
+        }
+
+    snapshot = {
+        "twod": twod_val or "--",
+        "set_index": set_idx_val,
+        "set_value": set_val_val,
+        "is_live": is_live,
+        "market_phase": market_phase,
+        "source": source_label,
+        "updated_at_mmt": curr.strftime("%Y-%m-%d %I:%M:%S %p MMT"),
+        "today_date": today_str,
+        "today_morning": _serialize_session(today_morning),
+        "today_evening": _serialize_session(today_evening),
+    }
+
+    with _LIVE_TICKER_LOCK:
+        _LIVE_TICKER_CACHE["ts"] = time.monotonic()
+        _LIVE_TICKER_CACHE["data"] = snapshot
+
+    return snapshot
