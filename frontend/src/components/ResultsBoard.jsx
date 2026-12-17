@@ -91,8 +91,13 @@ export default function ResultsBoard() {
       };
 
       prevLiveValuesRef.current = { set: nextSet, val: nextVal, twod: nextTwod };
-      isLiveActiveRef.current = Boolean(res.is_live);
+      const wasLive = isLiveActiveRef.current;
+      const nowLive = Boolean(res.is_live);
+      isLiveActiveRef.current = nowLive;
       setLive2D(res);
+      if (wasLive && !nowLive) {
+        load2DResults();
+      }
 
       if (changed.set || changed.val || changed.twod) {
         setLiveChanged(changed);
@@ -194,10 +199,13 @@ export default function ResultsBoard() {
   const liveDisplayVal = live2D?.set_value ?? latest2DFallback?.set_value ?? null;
   const is2DLiveActive = Boolean(live2D?.is_live);
   const marketPhase = live2D?.market_phase || 'CLOSED';
+  const isResultOutPhase = marketPhase === 'RESULT_OUT' || marketPhase === 'MORNING_RESULT_OUT';
   const livePhaseLabel = is2DLiveActive
     ? (lang === 'mm' ? 'တိုက်ရိုက်ဖွင့်နေသည်' : 'LIVE')
-    : marketPhase === 'LUNCH_BREAK'
-    ? (lang === 'mm' ? 'နေ့လယ် နားချိန်' : 'LUNCH BREAK')
+    : marketPhase === 'RESULT_OUT'
+    ? (lang === 'mm' ? 'ပေါက်ဂဏန်း ထွက်ပြီးပါပြီ' : 'RESULT ANNOUNCED')
+    : marketPhase === 'MORNING_RESULT_OUT'
+    ? (lang === 'mm' ? 'မနက်ပိုင်း ပေါက်ဂဏန်း ထွက်ပြီးပါပြီ' : 'MORNING RESULT OUT')
     : (lang === 'mm' ? 'ဈေးကွက် ပိတ်ချိန်' : 'MARKET CLOSED');
 
   const load2DResults = async () => {
@@ -613,17 +621,17 @@ export default function ResultsBoard() {
                 <h3 className="text-xs sm:text-sm font-black text-white tracking-tight">
                   {lang === 'mm' ? '2D တိုက်ရိုက် ထွက်ဂဏန်း' : '2D Live Result'}
                 </h3>
-                {/* Pulsing Target Indicator */}
+                {/* Pulsing Green Indicator while Live, Gold when Result Out */}
                 <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
                   {is2DLiveActive && (
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                   )}
                   <span
                     className={`relative inline-flex rounded-full h-2.5 w-2.5 border ${
                       is2DLiveActive
-                        ? 'bg-rose-500 border-rose-200 shadow-[0_0_8px_rgba(244,63,94,0.85)]'
-                        : marketPhase === 'LUNCH_BREAK'
-                        ? 'bg-amber-400 border-amber-200'
+                        ? 'bg-emerald-400 border-emerald-200 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
+                        : isResultOutPhase
+                        ? 'bg-amber-400 border-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.75)]'
                         : 'bg-slate-500 border-slate-300'
                     }`}
                   />
@@ -631,9 +639,9 @@ export default function ResultsBoard() {
                 <span
                   className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
                     is2DLiveActive
-                      ? 'bg-rose-500/20 text-rose-300 border-rose-400/60 shadow-sm shadow-rose-950/60'
-                      : marketPhase === 'LUNCH_BREAK'
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/70 shadow-sm shadow-emerald-950/60'
+                      : isResultOutPhase
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-400/60'
                       : 'bg-slate-800/80 text-slate-300 border-slate-600/60'
                   }`}
                 >
@@ -722,6 +730,8 @@ export default function ResultsBoard() {
                   <span className="text-[9px] font-mono text-emerald-400/75 block">
                     {is2DLiveActive
                       ? (lang === 'mm' ? 'တိုက်ရိုက်' : 'Live')
+                      : isResultOutPhase
+                      ? (lang === 'mm' ? 'ထွက်ပြီး' : 'Settled')
                       : (lang === 'mm' ? 'နောက်ဆုံး' : 'Latest')}
                   </span>
                 </div>

@@ -780,10 +780,38 @@ def _parse_valid_live_tick(raw_num: Any, raw_set: Any, raw_val: Any) -> Optional
     return clean_num, set_str, val_str
 
 
+def _compute_twod_market_phase(curr: datetime) -> Tuple[bool, str]:
+    """
+    Compute Thai SET live window & status phase in MMT (UTC+6:30):
+    - Morning LIVE: 09:30:00 - 12:01:59 MMT
+    - Morning Result Out / Afternoon Wait: 12:02:00 - 15:29:59 MMT
+    - Evening LIVE (blink window): 15:30:00 - 16:30:59 MMT
+    - Evening Result Announced (stopped): 16:31:00+ MMT
+    """
+    hhmmss = curr.hour * 10000 + curr.minute * 100 + curr.second
+    is_weekday = curr.weekday() < 5
+    in_morning_live = is_weekday and (93000 <= hhmmss < 120200)
+    in_evening_live = is_weekday and (153000 <= hhmmss < 163100)
+    market_open = in_morning_live or in_evening_live
+
+    if not is_weekday:
+        base_phase = "CLOSED"
+    elif market_open:
+        base_phase = "LIVE"
+    elif 120200 <= hhmmss < 153000:
+        base_phase = "MORNING_RESULT_OUT"
+    elif hhmmss >= 163100:
+        base_phase = "RESULT_OUT"
+    else:
+        base_phase = "CLOSED"
+
+    return market_open, base_phase
+
+
 def get_live_2d_ticker_snapshot(db: Session) -> Dict[str, Any]:
     """
     Returns a 0.9-second cached real-time 2D ticker snapshot (SET Index, Market Value, Live 2D)
-    from ShweLucky Live, with ThaiStock2D Live fallback and always-on latest settled TwoDDraw fallback.
+    from ShweLucky Live, with ThaiStock2D Live fallback and always-on official TwoDDraw locking.
     """
     now_mono = time.monotonic()
     with _LIVE_TICKER_LOCK:
@@ -800,58 +828,9 @@ def get_live_2d_ticker_snapshot(db: Session) -> Dict[str, Any]:
 
         curr = now_mmt()
         today_str = curr.strftime("%Y-%m-%d")
-        hhmm = curr.hour * 100 + curr.minute
-        is_weekday = curr.weekday() < 5
-        market_open = is_weekday and ((930 <= hhmm <= 1230) or (1400 <= hhmm <= 1635))
-        if not is_weekday:
-            base_phase = "CLOSED"
-        elif market_open:
-            base_phase = "LIVE"
-        elif 1230 < hhmm < 1400:
-            base_phase = "LUNCH_BREAK"
-        else:
-            base_phase = "CLOSED"
+        market_open, base_phase = _compute_twod_market_phase(curr)
 
-        twod_val: Optional[str] = None
-        set_idx_val: Optional[str] = None
-        set_val_val: Optional[str] = None
-        source_label = "Latest Official"
-        has_live_feed = False
-
-        # 1. Primary: ShweLucky live JSON endpoints
-        for ep in (SHWELUCKY_LIVE_URL, SHWELUCKY_LIVE_FALLBACK_URL):
-            payload = _shwelucky_get_json(ep, timeout=5)
-            if not payload:
-                continue
-            raw_num = payload.get("result") if payload.get("result") is not None else payload.get("no")
-            parsed = _parse_valid_live_tick(raw_num, payload.get("set"), payload.get("val"))
-            if parsed:
-                twod_val, set_idx_val, set_val_val = parsed
-                source_label = "ShweLucky Live"
-                has_live_feed = True
-                break
-
-        # 2. Secondary: ThaiStock2D live API
-        if not has_live_feed:
-            try:
-                resp = requests.get(
-                    THAISTOCK2D_API_URL,
-                    headers={"User-Agent": SHWELUCKY_HEADERS["User-Agent"]},
-                    proxies={"http": None, "https": None},
-                    timeout=5,
-                )
-                if resp.status_code == 200:
-                    ts_data = resp.json() or {}
-                    live_obj = ts_data.get("live") or {}
-                    parsed = _parse_valid_live_tick(live_obj.get("twod"), live_obj.get("set"), live_obj.get("value"))
-                    if parsed:
-                        twod_val, set_idx_val, set_val_val = parsed
-                        source_label = "ThaiStock2D Live"
-                        has_live_feed = True
-            except Exception as e:
-                logger.debug(f"ThaiStock2D live ticker fallback note: {e}")
-
-        # 3. DB context: Today's morning/evening draws + latest settled fallback
+        # Query today's morning/evening draws first so settled official results lock immediately at 12:02 / 16:31
         today_draws = (
             db.query(TwoDDraw)
             .filter(TwoDDraw.draw_date == today_str)
@@ -860,20 +839,75 @@ def get_live_2d_ticker_snapshot(db: Session) -> Dict[str, Any]:
         today_morning = next((d for d in today_draws if d.session == "morning"), None)
         today_evening = next((d for d in today_draws if d.session == "evening"), None)
 
-        if not has_live_feed:
-            latest_settled = (
-                db.query(TwoDDraw)
-                .filter(TwoDDraw.status == "SETTLED", TwoDDraw.winning_number.isnot(None))
-                .order_by(TwoDDraw.draw_date.desc(), TwoDDraw.id.desc())
-                .first()
-            )
-            if latest_settled:
-                twod_val = str(latest_settled.winning_number).strip().zfill(2)
-                set_idx_val = latest_settled.set_index
-                set_val_val = latest_settled.set_value
-                source_label = "Latest Official"
+        twod_val: Optional[str] = None
+        set_idx_val: Optional[str] = None
+        set_val_val: Optional[str] = None
+        source_label = "Latest Official"
+        has_live_feed = False
+        locked_official = False
 
-        is_live = bool(has_live_feed and market_open)
+        if base_phase == "RESULT_OUT" and today_evening and today_evening.status == "SETTLED" and today_evening.winning_number:
+            twod_val = str(today_evening.winning_number).strip().zfill(2)
+            set_idx_val = today_evening.set_index
+            set_val_val = today_evening.set_value
+            source_label = "Official Evening Result"
+            locked_official = True
+        elif base_phase == "MORNING_RESULT_OUT" and today_morning and today_morning.status == "SETTLED" and today_morning.winning_number:
+            twod_val = str(today_morning.winning_number).strip().zfill(2)
+            set_idx_val = today_morning.set_index
+            set_val_val = today_morning.set_value
+            source_label = "Official Morning Result"
+            locked_official = True
+
+        if not locked_official:
+            # 1. Primary: ShweLucky live JSON endpoints
+            for ep in (SHWELUCKY_LIVE_URL, SHWELUCKY_LIVE_FALLBACK_URL):
+                payload = _shwelucky_get_json(ep, timeout=5)
+                if not payload:
+                    continue
+                raw_num = payload.get("result") if payload.get("result") is not None else payload.get("no")
+                parsed = _parse_valid_live_tick(raw_num, payload.get("set"), payload.get("val"))
+                if parsed:
+                    twod_val, set_idx_val, set_val_val = parsed
+                    source_label = "ShweLucky Live"
+                    has_live_feed = True
+                    break
+
+            # 2. Secondary: ThaiStock2D live API
+            if not has_live_feed:
+                try:
+                    resp = requests.get(
+                        THAISTOCK2D_API_URL,
+                        headers={"User-Agent": SHWELUCKY_HEADERS["User-Agent"]},
+                        proxies={"http": None, "https": None},
+                        timeout=5,
+                    )
+                    if resp.status_code == 200:
+                        ts_data = resp.json() or {}
+                        live_obj = ts_data.get("live") or {}
+                        parsed = _parse_valid_live_tick(live_obj.get("twod"), live_obj.get("set"), live_obj.get("value"))
+                        if parsed:
+                            twod_val, set_idx_val, set_val_val = parsed
+                            source_label = "ThaiStock2D Live"
+                            has_live_feed = True
+                except Exception as e:
+                    logger.debug(f"ThaiStock2D live ticker fallback note: {e}")
+
+            # 3. DB fallback if upstream live unavailable
+            if not has_live_feed:
+                latest_settled = (
+                    db.query(TwoDDraw)
+                    .filter(TwoDDraw.status == "SETTLED", TwoDDraw.winning_number.isnot(None))
+                    .order_by(TwoDDraw.draw_date.desc(), TwoDDraw.id.desc())
+                    .first()
+                )
+                if latest_settled:
+                    twod_val = str(latest_settled.winning_number).strip().zfill(2)
+                    set_idx_val = latest_settled.set_index
+                    set_val_val = latest_settled.set_value
+                    source_label = "Latest Official"
+
+        is_live = bool(not locked_official and has_live_feed and market_open)
         market_phase = "LIVE" if is_live else base_phase
 
         def _serialize_session(d: Optional[TwoDDraw]) -> Optional[Dict[str, Any]]:
