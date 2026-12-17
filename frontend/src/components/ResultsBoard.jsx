@@ -27,11 +27,15 @@ export default function ResultsBoard() {
   const [loading3D, setLoading3D] = useState(false);
   const [live2D, setLive2D] = useState(null);
   const [live2DTickPulse, setLive2DTickPulse] = useState(false);
+  const [liveBlink, setLiveBlink] = useState(false);
+  const [liveChanged, setLiveChanged] = useState({ set: false, val: false, twod: false });
   const [refreshingLive, setRefreshingLive] = useState(false);
-  const prevLiveKeyRef = useRef(null);
+  const prevLiveValuesRef = useRef({ set: null, val: null, twod: null });
+  const isLiveActiveRef = useRef(false);
   const liveFetchingRef = useRef(false);
   const liveMountedRef = useRef(false);
   const livePulseTimerRef = useRef(null);
+  const liveBlinkCapTimerRef = useRef(null);
 
   useEffect(() => {
     if (activeGameResult === '2D') {
@@ -47,22 +51,70 @@ export default function ResultsBoard() {
     if (liveFetchingRef.current) return;
     liveFetchingRef.current = true;
     if (manual) setRefreshingLive(true);
+
+    const shouldBlink = manual || isLiveActiveRef.current;
+    const blinkStartedAt = Date.now();
+    if (shouldBlink && liveMountedRef.current) {
+      setLiveBlink(true);
+      if (liveBlinkCapTimerRef.current) clearTimeout(liveBlinkCapTimerRef.current);
+      liveBlinkCapTimerRef.current = setTimeout(() => {
+        if (liveMountedRef.current) setLiveBlink(false);
+      }, 240);
+    }
+
     try {
       const res = await apiClient.get2DLive();
       if (!liveMountedRef.current || !res) return;
-      const nextKey = `${res.twod || '--'}|${res.set_index || ''}|${res.set_value || ''}`;
-      if (prevLiveKeyRef.current !== null && prevLiveKeyRef.current !== nextKey) {
+
+      if (shouldBlink) {
+        const elapsed = Date.now() - blinkStartedAt;
+        if (elapsed < 160) {
+          await new Promise((resolve) => setTimeout(resolve, 160 - elapsed));
+        }
+        if (!liveMountedRef.current) return;
+      }
+
+      if (liveBlinkCapTimerRef.current) {
+        clearTimeout(liveBlinkCapTimerRef.current);
+        liveBlinkCapTimerRef.current = null;
+      }
+      setLiveBlink(false);
+
+      const nextSet = res.set_index || '';
+      const nextVal = res.set_value || '';
+      const nextTwod = res.twod || '--';
+      const prev = prevLiveValuesRef.current;
+      const changed = {
+        set: prev.set !== null && prev.set !== nextSet,
+        val: prev.val !== null && prev.val !== nextVal,
+        twod: prev.twod !== null && prev.twod !== nextTwod,
+      };
+
+      prevLiveValuesRef.current = { set: nextSet, val: nextVal, twod: nextTwod };
+      isLiveActiveRef.current = Boolean(res.is_live);
+      setLive2D(res);
+
+      if (changed.set || changed.val || changed.twod) {
+        setLiveChanged(changed);
         setLive2DTickPulse(true);
         if (livePulseTimerRef.current) clearTimeout(livePulseTimerRef.current);
         livePulseTimerRef.current = setTimeout(() => {
-          if (liveMountedRef.current) setLive2DTickPulse(false);
-        }, 450);
+          if (liveMountedRef.current) {
+            setLive2DTickPulse(false);
+            setLiveChanged({ set: false, val: false, twod: false });
+          }
+        }, 480);
       }
-      prevLiveKeyRef.current = nextKey;
-      setLive2D(res);
     } catch (err) {
       console.debug('2D live ticker poll note:', err?.message || err);
     } finally {
+      if (liveBlinkCapTimerRef.current) {
+        clearTimeout(liveBlinkCapTimerRef.current);
+        liveBlinkCapTimerRef.current = null;
+      }
+      if (liveMountedRef.current) {
+        setLiveBlink(false);
+      }
       liveFetchingRef.current = false;
       if (manual && liveMountedRef.current) setRefreshingLive(false);
     }
@@ -95,6 +147,7 @@ export default function ResultsBoard() {
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (livePulseTimerRef.current) clearTimeout(livePulseTimerRef.current);
+      if (liveBlinkCapTimerRef.current) clearTimeout(liveBlinkCapTimerRef.current);
     };
   }, [activeGameResult]);
 
@@ -612,28 +665,52 @@ export default function ResultsBoard() {
             {/* Compact SET / VAL + Result Row */}
             <div className="relative pt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="grid grid-cols-2 gap-2 flex-1">
-                <div className="bg-dark-bg/85 border border-emerald-500/30 rounded-xl px-3 py-1.5 shadow-inner">
+                <div
+                  className={`bg-dark-bg/85 border rounded-xl px-3 py-1.5 shadow-inner transition-colors duration-200 ${
+                    liveChanged.set ? 'border-amber-400/70' : 'border-emerald-500/30'
+                  }`}
+                >
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400/80 block">
                     SET
                   </span>
-                  <div className="text-sm sm:text-base font-mono font-extrabold text-white tracking-wide break-all">
+                  <div
+                    className={`text-sm sm:text-base font-mono font-extrabold tracking-wide break-all transition-all duration-150 ${
+                      liveBlink
+                        ? 'opacity-20 scale-[0.97] text-white'
+                        : liveChanged.set
+                        ? 'opacity-100 scale-[1.03] text-amber-200'
+                        : 'opacity-100 text-white'
+                    }`}
+                  >
                     {renderHighlightedSet(liveDisplaySet)}
                   </div>
                 </div>
 
-                <div className="bg-dark-bg/85 border border-emerald-500/30 rounded-xl px-3 py-1.5 shadow-inner">
+                <div
+                  className={`bg-dark-bg/85 border rounded-xl px-3 py-1.5 shadow-inner transition-colors duration-200 ${
+                    liveChanged.val ? 'border-amber-400/70' : 'border-emerald-500/30'
+                  }`}
+                >
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400/80 block">
                     VAL
                   </span>
-                  <div className="text-sm sm:text-base font-mono font-extrabold text-white tracking-wide break-all">
+                  <div
+                    className={`text-sm sm:text-base font-mono font-extrabold tracking-wide break-all transition-all duration-150 ${
+                      liveBlink
+                        ? 'opacity-20 scale-[0.97] text-white'
+                        : liveChanged.val
+                        ? 'opacity-100 scale-[1.03] text-amber-200'
+                        : 'opacity-100 text-white'
+                    }`}
+                  >
                     {renderHighlightedVal(liveDisplayVal)}
                   </div>
                 </div>
               </div>
 
               <div
-                className={`bg-gradient-to-br from-emerald-950/90 via-[#062419] to-dark-bg border rounded-xl px-3.5 py-1 flex items-center justify-between sm:justify-center gap-3 shrink-0 transition-all duration-300 ${
-                  live2DTickPulse
+                className={`bg-gradient-to-br from-emerald-950/90 via-[#062419] to-dark-bg border rounded-xl px-3.5 py-1 flex items-center justify-between sm:justify-center gap-3 shrink-0 transition-all duration-200 ${
+                  liveChanged.twod || live2DTickPulse
                     ? 'border-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.35)] scale-[1.02]'
                     : 'border-emerald-400/50 shadow-md shadow-emerald-950/60'
                 }`}
@@ -649,8 +726,12 @@ export default function ResultsBoard() {
                   </span>
                 </div>
                 <div
-                  className={`text-2xl sm:text-3xl prize-num-display tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-emerald-300 to-teal-400 transition-transform duration-300 ${
-                    live2DTickPulse ? 'scale-105 brightness-125' : ''
+                  className={`text-2xl sm:text-3xl prize-num-display tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-emerald-300 to-teal-400 transition-all duration-150 ${
+                    liveBlink
+                      ? 'opacity-15 scale-90'
+                      : liveChanged.twod
+                      ? 'opacity-100 scale-110 brightness-125'
+                      : 'opacity-100'
                   }`}
                 >
                   {formatDigits(liveDisplayTwod)}
